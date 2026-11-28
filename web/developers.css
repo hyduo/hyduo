@@ -39,3 +39,5 @@
 .fd__n{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
 .fd__mk{display:inline-flex;align-items:center;gap:8px}
 .fd__mk:empty{display:none}
+
+.dv__gh{gap:8px;align-self:flex-start}

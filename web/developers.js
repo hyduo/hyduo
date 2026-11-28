@@ -10,6 +10,7 @@
   addEventListener('px:strings', draw);
   function draw() {
     $$('[data-ic]').forEach((s) => { const h = ic(s.dataset.ic); if (s.dataset.h !== h) { s.outerHTML = h; } });
+    $$('[data-gh]').forEach((s) => { s.outerHTML = PX.GHMARK; });
     $$('[data-mk]').forEach((s) => { const h = s.dataset.mk.split(' ').map((m) => coin({ sym: m }, 'row')).join(''); if (s.dataset.h !== h) { s.innerHTML = h; s.dataset.h = h; } });
     $$('[data-ep],[data-ln],[data-fd]').forEach((el) => { const id = el.dataset.ep || el.dataset.ln || el.dataset.fd; const t = S(id, ''); el.hidden = !t || t === id; });
   }

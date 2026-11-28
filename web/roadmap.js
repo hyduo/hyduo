@@ -1,4 +1,4 @@
-/* Roadmap (/roadmap) — two groups from strings.json: Live (roadmap.live.1…6, done: filled check disc) and Next (roadmap.next.N.title /
+/* Roadmap (/roadmap) — two groups from strings.json: Live (roadmap.live.1…7, done: filled check disc) and Next (roadmap.next.N.title /
  * .body, dashed ring with an arrow). The words are baked into the HTML (build-strings-js); this script only adds the marks of what an item
  * names (Hyperliquid / Lighter marks, the Telegram glyph, the Elysium mark, the $HYDUO coin) and drops an item whose copy is missing.
  * It runs before the render marker (#pe), so the first frame already has the marks; it redraws on a copy change (px:strings). */
@@ -14,6 +14,7 @@
     if (/Hyperliquid|HIP-3/.test(t)) out.push(venue('hl', /Hyperliquid/.test(t), '24'));
     if (/Lighter/.test(t)) out.push(venue('lt', 1, '24'));
     if (/Telegram/.test(t)) out.push(TG);
+    if (/GitHub/.test(t)) out.push(`<span class="rm__tg">${PX.GHMARK}</span>`);
     if (/Elysium/.test(t)) out.push(ELY);
     if (/\$HYDUO/.test(t)) out.push(tokenIcon('row'));
     return out.join('');
