@@ -1,35 +1,51 @@
 /* Roadmap (/roadmap) — two groups from strings.json: Live (roadmap.live.1…7, done: filled check disc) and Next (roadmap.next.N.title /
- * .body, dashed ring with an arrow). The words are baked into the HTML (build-strings-js); this script only adds the marks of what an item
- * names (Hyperliquid / Lighter marks, the Telegram glyph, the Elysium mark, the $HYDUO coin) and drops an item whose copy is missing.
- * It runs before the render marker (#pe), so the first frame already has the marks; it redraws on a copy change (px:strings). */
+ * .body, dashed ring with an arrow). The words are baked into the HTML (build-strings-js); this script adds, per item, from an explicit
+ * map (not from the words): the tier the feature needs (Holder / Whale chip under the words, same rule as FAQ «What does $HYDUO give me?») and the marks of
+ * what it runs on — Hyperliquid and Lighter, Telegram, GitHub, Elysium and the $HYDUO coin. Every mark is one size and one treatment:
+ * a 32 px disc (the coin is its own 32 px disc). An item whose copy is missing is dropped. Runs before the render marker (#pe), so the
+ * first frame already has the marks; it redraws on a copy change (px:strings, also sent when the token facts land: tier chip wording). */
 (() => {
   'use strict';
-  const { $$, S, venue, ic, tokenIcon } = PX;
-  const ELY = '<img class="netmark" src="/img/elysium.svg" alt="" width="24" height="24">';
-  const TG = `<span class="rm__tg">${ic('tg')}</span>`;
-  // the marks of what the line names, in reading order of the product: venues, Telegram, the network, the token. A venue mark whose name
-  // is printed in the line is decoration (alt ""); a mark the line only implies (HIP-3 → Hyperliquid) keeps its name as alt
-  const marks = (t) => {
-    const out = [];
-    if (/Hyperliquid|HIP-3/.test(t)) out.push(venue('hl', /Hyperliquid/.test(t), '24'));
-    if (/Lighter/.test(t)) out.push(venue('lt', 1, '24'));
-    if (/Telegram/.test(t)) out.push(TG);
-    if (/GitHub/.test(t)) out.push(`<span class="rm__tg">${PX.GHMARK}</span>`);
-    if (/Elysium/.test(t)) out.push(ELY);
-    if (/\$HYDUO/.test(t)) out.push(tokenIcon('row'));
-    return out.join('');
+  const { $$, S, ic, tokenIcon, hbIn } = PX;
+  const disc = (inner) => `<span class="rm__m">${inner}</span>`;
+  const M = {
+    hl: disc('<img src="/img/hyperliquid.svg" alt="" width="20" height="20">'),
+    lt: disc('<img src="/img/lighter.svg" alt="" width="20" height="20">'),
+    tg: disc(ic('tg')),
+    gh: disc(PX.GHMARK),
+    ely: disc('<img src="/img/elysium.svg" alt="" width="20" height="20">'),
+    hyduo: tokenIcon('row'),
+  };
+  // item → [tier it needs or null, marks]. Tier facts: faq.a14 / faq.a16 (one click on both legs and auto-close = Whale, Telegram = Holder)
+  const MAP = {
+    'roadmap.live.1': [null, ['hl', 'lt']],
+    'roadmap.live.2': ['whale', ['hl', 'lt']],
+    'roadmap.live.3': ['whale', ['hl', 'lt']],
+    'roadmap.live.4': ['holder', ['tg']],
+    'roadmap.live.5': [null, ['hyduo', 'ely']],
+    'roadmap.live.6': [null, ['hl', 'lt']],
+    'roadmap.live.7': [null, ['gh']],
+    'roadmap.next.1.title': [null, ['hl', 'lt']],
+    'roadmap.next.2.title': [null, ['tg']],
+    'roadmap.next.3.title': [null, ['hl', 'lt']],
   };
   PX.chrome('roadmap');
   draw();
   PX.boot();
   addEventListener('px:strings', draw);
+  PX.tokenP.then(draw);   // the tier chip says «Whale after launch» while the gate is open (no px:strings is sent for that state)
   function draw() {
     $$('[data-rm]').forEach((li) => {
       const id = li.dataset.rm, t = S(id, '');
-      const body = id.endsWith('.title') ? S(id.replace(/\.title$/, '.body'), '') : '';
       li.hidden = !t || t === id;
-      const bm = li.querySelector('.rm__bm'); const h = marks(t + ' ' + body);
+      const [tier, mk] = MAP[id] || [null, []];
+      const h = mk.map((k) => M[k] || '').join(''), th = tier ? hbIn(tier) : '';
+      const bm = li.querySelector('.rm__bm');
       if (bm && bm.dataset.h !== h) { bm.innerHTML = h; bm.dataset.h = h; }
+      // the tier chip sits under the item's words (its wording changes with the gate: it must not resize the marks column)
+      const tx = li.querySelector('.rm__tx'); let tc = tx && tx.querySelector('.rm__tier');
+      if (tx && th && !tc) { tc = document.createElement('span'); tc.className = 'rm__tier'; tx.appendChild(tc); }
+      if (tc && tc.dataset.h !== th) { tc.innerHTML = th; tc.dataset.h = th; tc.hidden = !th; }
     });
     const n = document.querySelector('.rm__note'); if (n) n.hidden = !S('roadmap.note', '');
   }

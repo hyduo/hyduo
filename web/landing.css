@@ -17,28 +17,31 @@
    the stage fade behind the copy (no blur, no plate) */
 @media (max-width:1023px){.hero__lead{color:var(--t-1)}}
 @media (max-width:767px){.hero .fade{background:linear-gradient(180deg,rgba(6,6,7,.62) 0%,rgba(6,6,7,.66) 24%,rgba(6,6,7,.8) 48%,var(--ink-0) 100%)}}
-/* hero badges sit on the painting without a plate (the fade carries the contrast) */
+/* hero badges sit on the painting without a plate (the fade carries the contrast), one per line at every width: «Built on Elysium»,
+   then the live line, whose dot is part of the line and stands on the column line with the words after it */
 .hero .badge{padding:0;background:none;box-shadow:none}
-.hero .badges{column-gap:24px;row-gap:8px}
-/* phone: one badge per line from the first frame (the live badge gets its words with the data; a shared row would wrap then) */
-@media (max-width:767px){.hero .badges{flex-direction:column;align-items:flex-start}}
-/* 1024–1279: the 7-column copy is narrower than «between Hyperliquid» at 72 px, so the H1 broke into four lines with «between»
-   alone; eight columns keep it in the same three lines as 768 / 1280+ (the card keeps four columns, its narrow-card layout) */
-@media (min-width:1024px) and (max-width:1279px){.hero__g > .hero__copy{grid-column:1 / 9}.hero__g > .hero__obj{grid-column:9 / 13}}
-@media (min-width:2000px){.hero__g > .hero__copy{grid-column:1 / 9}.hero__g > .hero__obj{grid-column:9 / 13}}
+.hero .badges{flex-direction:column;align-items:flex-start;row-gap:12px}
+.hero .hb{align-items:flex-start}
+/* 1024–1279: the H1 needs eight columns for three lines at 72 px, which left the card four columns (293 px, a broken head and caption);
+   here the hero stacks as on tablets: the copy on eight columns, the card under it on seven, both from the content's left edge */
+@media (min-width:1024px) and (max-width:1279px){.hero__g > .hero__copy{grid-column:1 / 9}.hero__g > .hero__obj{grid-column:1 / 8}}
+
 
 /* the confluence object: Hyperliquid on top, Lighter below, their funding flows INTO your pair in the middle */
 .duo{display:flex;flex-direction:column;gap:24px;padding:24px;background:rgba(6,6,7,.86);box-shadow:inset 0 0 0 1px var(--line-2)}
 @media (max-width:767px){.duo{padding:16px}}
 .duo__head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;column-gap:16px;row-gap:8px}
 .duo__cd{white-space:nowrap}
+/* phones: the head is two lines from the first frame («Widest gap as of 15:46 UTC» over delayed numbers does not share a line with the
+   countdown there), so the card never grows when the data lands */
+@media (max-width:767px){.duo__head{flex-direction:column;align-items:flex-start}}
 .duo__flow{display:flex;flex-direction:column;container-type:inline-size}
 .duo__ven{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;min-height:64px;padding:12px 16px;background:var(--ink-1);box-shadow:inset 0 0 0 1px var(--line-1)}
 /* narrow card (phones): the side tag takes its own line under the exchange — it is never dropped */
 @container (max-width:400px){.duo__ven{grid-template-columns:minmax(0,1fr) auto;row-gap:8px;min-height:88px}.duo__ven .tag{grid-column:1 / -1;justify-self:start}}
 /* narrowest card (1024–1279, four columns): the exchange takes the first line, its rate and side tag share the second */
 @container (max-width:280px){.duo__ven > :first-child{grid-column:1 / -1}.duo__ven .tag{grid-column:auto;justify-self:end}}
-.duo__core{display:flex;flex-direction:column;align-items:center;gap:24px;padding-block:16px;text-align:center}
+.duo__core{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding-block:16px;text-align:center}
 .duo__who{display:flex;align-items:center;gap:12px}
 .duo__fig{position:relative}
 .duo__fig > .flash{position:absolute;inset:-8px -16px;background:var(--acc-tint);opacity:0;pointer-events:none}
@@ -65,7 +68,6 @@
 
 /* ---------- sections ---------- */
 .sec{padding-block:var(--sec)}
-.sec--tight{padding-top:0}
 .sec__head{display:flex;flex-direction:column;gap:16px;margin-bottom:var(--sec-head)}
 .sec__head > .t-lead{max-width:34em}
 .live__cta{align-self:flex-start;display:inline-flex;align-items:center;min-height:44px}
@@ -87,18 +89,32 @@
 .tile__fig > .t-figl{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
 .tile__sp{flex:1 1 0;min-width:0;max-width:120px;display:flex;justify-content:flex-end}
 .tile__sp .spark{width:100%;height:32px}
-.tile__meta{display:flex;flex-direction:column;gap:12px}
+.tile__meta{flex:1 1 auto;display:flex;flex-direction:column;gap:12px}
+/* the legs close every tile at one line, whether «Same side…» above takes one line or two */
+.tile__meta > .legs{margin-top:auto}
 /* the class and the rate are two lines (two mono strings side by side read as one) */
 .tile__nm{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
 /* a narrow tile puts «↘ Short [mark]» on a second line instead of running past the tile edge */
 .tile__meta .legs{display:flex;flex-wrap:wrap;row-gap:8px}
 .tile--sk .tile__art{background:var(--ink-2)}
+/* the loading tile has the final tile's lines (class, rate, «Same side…», legs), so the row keeps its height when the data lands */
+.tile--sk .tile__meta > .sk:nth-child(1){height:44px}
+.tile--sk .tile__meta > .sk:nth-child(2){height:24px}
+.tile--sk .tile__meta > .sk:nth-child(3){height:24px}
+@media (max-width:767px){.tile--sk .tile__meta > .sk:nth-child(2){height:40px}}
+.gaps__err{grid-column:1 / -1}
 .spark{display:block;flex:none}
 .proof{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;column-gap:24px;row-gap:8px;margin-top:24px;padding-top:16px;box-shadow:inset 0 1px 0 var(--line-1)}
+/* the dot stays on the first line when the counters wrap (phones), and the seconds keep their width as they tick */
+.proof .dotline{align-items:flex-start}
+#nFresh{font-variant-numeric:tabular-nums}
 
 /* ---------- 3 · stocks, commodities, indices ---------- */
-.mk{row-gap:var(--g);align-items:start}
-.mk__cls{padding:8px 0;background:var(--ink-1);box-shadow:inset 0 0 0 1px var(--line-1)}
+/* the class cards in a row are one height (a class with two rows does not leave a hole under its card) */
+.mk{row-gap:var(--g);align-items:stretch}
+.mk__cls{display:flex;flex-direction:column;padding:8px 0;background:var(--ink-1);box-shadow:inset 0 0 0 1px var(--line-1)}
+.mk__rest{margin-top:auto;padding:16px 24px 8px}
+.mk__err{grid-column:1 / -1}
 .mk__cls .tbl thead th{background:var(--ink-1)}
 .mk__cls .tbl tbody tr:hover{background:var(--ink-3)}
 
@@ -116,8 +132,10 @@
 /* the four states share one grid cell: the scene is as tall as its tallest state, a switch moves nothing */
 .scene{position:relative;display:grid;padding:24px;background:var(--ink-2);box-shadow:inset 0 0 0 1px var(--line-1);overflow:hidden;container-type:inline-size}
 @media (max-width:767px){.scene{padding:16px}}
-.sc{grid-area:1 / 1;display:flex;flex-direction:column;gap:16px;min-width:0;opacity:0;transform:translateY(16px);transition:opacity .6s var(--ease),transform .6s var(--ease);pointer-events:none}
+.sc{grid-area:1 / 1;display:flex;flex-direction:column;justify-content:center;gap:16px;min-width:0;opacity:0;transform:translateY(16px);transition:opacity .6s var(--ease),transform .6s var(--ease);pointer-events:none}
 .sc.on{opacity:1;transform:none;pointer-events:auto}
+/* the size segment in the demo is a picture of the control, not a control */
+.sc .seg > button{cursor:default}
 .sc__well{display:flex;flex-direction:column;gap:24px;padding:24px;background:var(--ink-3)}
 .sc__pick{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:16px;padding:16px;background:var(--acc-tint);box-shadow:inset 2px 0 0 var(--acc)}
 .sc__pick > .stack{min-width:0}
@@ -152,12 +170,12 @@
 .tcol__v{display:flex;flex-direction:column;gap:16px}
 .tcol ul{display:flex;flex-direction:column;gap:12px}
 .tcol li{display:flex;align-items:flex-start;gap:12px}
-.tiers__foot{margin-top:32px;row-gap:24px;align-items:center}
+.tiers__foot{margin-top:32px;row-gap:24px;align-items:start}
 
 /* ---------- 7 · sources and trust ---------- */
 .dia{display:flex;flex-direction:column}
 .dia__row{display:grid;grid-template-columns:minmax(0,1fr);row-gap:0}
-.dia__n{display:flex;align-items:center;gap:16px;padding:24px;background:var(--ink-1);box-shadow:inset 0 0 0 1px var(--line-1);min-width:0}
+.dia__n{display:flex;align-items:flex-start;gap:16px;padding:24px;background:var(--ink-1);box-shadow:inset 0 0 0 1px var(--line-1);min-width:0}
 .dia__n > .stack{min-width:0}
 .dia__n--c{background:var(--ink-2);box-shadow:inset 0 0 0 1px var(--line-2)}
 .dia__n--e{box-shadow:none;border:1px dashed var(--line-2);align-items:flex-start}
@@ -166,7 +184,9 @@
 .dia__w,.dia__v{display:block;justify-self:center;width:2px;height:24px;background:var(--line-2)}
 .dia__v{background:repeating-linear-gradient(180deg,var(--line-2) 0 4px,transparent 4px 8px)}
 .dia__ely{display:grid;grid-template-columns:minmax(0,1fr)}
-@media (min-width:1024px){
+/* three nodes on one line only from 1440 (at 1024–1439 a four-column node squeezed its words into three lines and the titles left one
+   axis); below that the scheme is the tablet stack */
+@media (min-width:1440px){
   .dia__row{grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--g);align-items:stretch}
   .dia__row > .dia__n:nth-of-type(1){grid-column:1 / 5}.dia__row > .dia__n:nth-of-type(2){grid-column:5 / 9}.dia__row > .dia__n:nth-of-type(3){grid-column:9 / 13}
   .dia__row > .dia__w{display:none}
@@ -175,7 +195,7 @@
   .dia__ely > .dia__v{grid-column:5 / 9}.dia__ely > .dia__n{grid-column:5 / 9}
 }
 /* the links between the three nodes on one line: a hairline across each gutter, drawn by the gutter itself (a real element) */
-@media (min-width:1024px){.dia__row{background:linear-gradient(var(--line-2),var(--line-2)) center / 100% 2px no-repeat}}
+@media (min-width:1440px){.dia__row{background:linear-gradient(var(--line-2),var(--line-2)) center / 100% 2px no-repeat}}
 .cells{row-gap:var(--g);margin-top:48px}
 .cell{grid-column:1 / -1;display:flex;flex-direction:column;gap:16px;padding:24px;background:var(--ink-1);box-shadow:inset 0 0 0 1px var(--line-1)}
 @media (min-width:768px) and (max-width:1023px){.cell{grid-column:span 4}.cell:last-child{grid-column:1 / -1}}
@@ -196,6 +216,7 @@
 /* ---------- 9 · final ---------- */
 .final__g{row-gap:48px;align-items:end}
 .w-fig{width:136px}
+.nw{white-space:nowrap}
 
 @media (prefers-reduced-motion:reduce){
   .lyr > i,.duo__ch > i,.duo__ch > i > b,.stage.is-ready .sweep,.duo__fig.tick > .flash{animation:none!important}
@@ -212,3 +233,6 @@
 /* phones / tablets: the hero painting fills the top of the stage and fades out before its end (the stage is not one picture
    covering the screen; the words and the card stand on ink) */
 .hero .lyr{inset:-48px -48px auto -48px;height:min(70%,70vh);-webkit-mask-image:linear-gradient(180deg,#000 60%,transparent);mask-image:linear-gradient(180deg,#000 60%,transparent)}
+
+
+

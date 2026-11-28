@@ -199,7 +199,8 @@ a.tier:hover{box-shadow:inset 0 0 0 1px var(--t-1)}
 .field input.num{font-family:var(--mono);font-weight:400;font-size:var(--fs-num);line-height:1.4;height:24px}
 .field .unit{font-family:var(--mono);font-weight:400;font-size:var(--fs-nums);line-height:1.4;color:var(--t-3)}
 .field--err{box-shadow:inset 0 0 0 1px var(--dn)}
-.field--off{opacity:.48}
+.field--off{background:var(--ink-1);box-shadow:inset 0 0 0 1px var(--line-1)}
+.field--off input{color:var(--t-2)}
 .grp{display:flex;flex-direction:column;gap:8px;min-width:0}
 .grp > .glabel{font-family:var(--sans);font-weight:500;font-size:var(--fs-ui);line-height:1.5;color:var(--t-1)}
 .hint{font-family:var(--sans);font-weight:400;font-size:var(--fs-small);line-height:1.45;color:var(--t-2)}

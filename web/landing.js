@@ -6,7 +6,7 @@
   'use strict';
   const { $, $$, S, esc, pct, usd, money, coin, venue, tag, legs, label, labelText, pairUrl, steady, spark, ic, dot } = PX;
   const REF = PX.PUB;
-  const FAQ_TEASER = [1, 2, 4, 19];
+  const FAQ_TEASER = [4, 1, 2, 19]; // the open one first: «Is the price risk gone?» (the funding definition is already the intro of «How it works»)
   let ST = null, AL = null, ST_AT = 0;
   const HOURS = {};
   PX.chrome('home');
@@ -31,7 +31,12 @@
     // the card head: «Live gap now» · «next funding 02:33» (the countdown is a live span inside the line)
     const nx = S('landing.hero.next', 'next funding {countdown}').split('{countdown}');
     $('#duoNext').innerHTML = `${esc(nx[0] || '')}<span class="t-nums cd">${PX.mmss(PX.toFunding() % 3600)}</span>${esc(nx[1] || '')}`;
-    $('#fnH').innerHTML = PX.marksH(S('landing4.h2.final.head', '')) + ' ' + esc(S('landing4.h2.final.tail', ''));
+    // a venue mark and its name are one unit: «[mark] Hyperliquid» never breaks between the two
+    // (the mark and a no-break space are one nowrap unit, and no line can break after a no-break space, so the name stays with it;
+    // the name itself stays the heading's own text)
+    const fh = S('landing4.h2.final.head', '').split(/(\[HL\]\s*Hyperliquid|\[L\]\s*Lighter)/)
+      .map((x) => (/^\[HL\]/.test(x) ? `<span class="nw">${venue('hl', 1)}&nbsp;</span>Hyperliquid` : /^\[L\]/.test(x) ? `<span class="nw">${venue('lt', 1)}&nbsp;</span>Lighter` : PX.marksH(x))).join('');
+    $('#fnH').innerHTML = fh + ' ' + esc(S('landing4.h2.final.tail', ''));
     $('#riskL').innerHTML = [1, 2, 3, 4].map((i) => `<li><span class="t-label risks__n">${String(i).padStart(2, '0')}</span><p class="t-body">${esc(S('landing.risk.item' + i, ''))}</p></li>`).join('');
     trust();
     tiers();
@@ -74,27 +79,52 @@
     try { const r = await PX.fresh('/api/alerts'); AL = Array.isArray(r) ? r : (r && r.alerts) || []; } catch { if (!AL) AL = null; return; }
     badge();
   }
+  // the first read failed: every live block says so in words (no skeleton that never resolves); with data already on screen the
+  // blocks keep it and the counters line turns to «last read … · retrying» by itself
   function stateDown(e) {
     const warm = !!(e && e.body && e.body.warming);
-    $('#hBadge').textContent = warm ? PX.startingTxt() : S('state.error.hero_badge', 'Live data paused · retrying');
+    const msg = warm ? PX.startingTxt() : S('state.error.hero_badge', 'Data paused · retrying');
+    line($('#hBadge'), msg); hDot(false);
+    if (ST) return;
+    const retry = esc(S('state.error.retrying', 'Retrying…'));
+    put($('#duoA'), PX.vname('hl', '24')); put($('#duoB'), PX.vname('lt', '24'));
+    const core = $('#duoC'); delete core.dataset.key; put(core, `<span class="t-body">${esc(warm ? PX.startingTxt() : S('state.error.feed', "Live gaps aren't loading right now."))}</span>`);
+    put($('#duoF'), `<span class="t-small">${retry}</span>`);
+    put($('#rail'), `<div class="banner gaps__err"><span class="t-body">${esc(warm ? PX.startingTxt() : S('state.error.feed', "Live gaps aren't loading right now."))} ${retry}</span></div>`);
+    put($('#mkClasses'), `<div class="banner mk__err"><span class="t-body">${esc(warm ? PX.startingTxt() : S('state.error.pairs', "Markets aren't loading right now."))} ${retry}</span></div>`);
+    const el = $('#nFresh'); if (el.textContent !== msg) el.textContent = msg;
+    $('#nDot').classList.add('dot--warn'); $('#nDot').classList.remove('pulse');
   }
+  // the hero line's dot: accent pulse while the counters are read, a warn ring while they are not
+  const hDot = (ok) => { const d = $('#hBadge .dot'); if (!d) return; d.classList.toggle('dot--acc', ok); d.classList.toggle('pulse', ok); d.classList.toggle('dot--warn', !ok); };
+  // a status line whose dot is part of the line (the dot sits on the column line, the words follow it): only the words change
+  function line(el, t) { const n = [...el.childNodes].filter((x) => x.nodeType === 3); if (!n.length) el.append(t); else if (n[0].data !== t) { n[0].data = t; n.slice(1).forEach((x) => x.remove()); } }
   const perH = (net) => (net == null ? null : (net / 100) * REF);
   // the public lists show money you could collect: liquid markets whose gap is above $0.00 / h on $10,000 a leg
-  const liquid = () => (ST ? ST.pairs.filter((p) => p.liquid && p.net > 0 && perH(p.net) >= 0.005) : []).sort((a, b) => b.net - a.net);
+  // one row per ticker (the widest of its deployers), so IREN never shows twice with two numbers
+  const liquid = () => { if (!ST) return []; const seen = new Set();
+    return ST.pairs.filter((p) => p.liquid && p.net > 0 && perH(p.net) >= 0.005).sort((a, b) => b.net - a.net).filter((p) => (seen.has(p.sym) ? false : (seen.add(p.sym), true))); };
+  // Free view (guests once tiers are on): the numbers are 5–30 min old, so nothing on the page says «live» or «read N s ago»
+  const delayed = () => !!(ST && (ST.view === 'free' || ST.pairs.some((p) => p && p.delayed)));
   const openAl = () => (AL || []).filter((a) => a.ended_at == null);
-  // one market is shown once on the page: the hero takes the widest gap, the tiles the next four (02–05), the how-it-works scene the
-  // next one after them, and the class tables skip all of those and keep one row per ticker (the best deployer)
+  // one ticker is shown once on the page: the hero takes the widest gap (#1), the tiles the next four (numbered 02–05), the how-it-works
+  // scene the next one after them, and the class tables skip all of those (liquid() already keeps one deployer per ticker)
   const tilesOf = () => liquid().slice(1, 5);
   const sceneOf = () => { const L = liquid(); return L[5] || L[L.length - 1]; };
 
   function badge() {
     const c = (ST && ST.counts) || {};
-    $('#hBadge').textContent = S('landing2.hero.badge', '', { open: AL ? openAl().length : (c.open ?? '—'), alerts_24h: c.alerts_24h ?? '—' });
+    hDot(true); line($('#hBadge'), S('landing2.hero.badge', '', { open: AL ? openAl().length : (c.open ?? '—'), alerts_24h: c.alerts_24h ?? '—' }));
   }
   // the confluence object: the widest live gap — Hyperliquid's rate on top, Lighter's below, both flowing into the pair
   function hero() {
     badge();
     const p = liquid()[0]; if (!p) return;
+    // the head: «Widest gap» for real-time viewers, «Widest gap as of 15:46 UTC» over delayed numbers
+    const head = p.delayed && p.as_of ? S('landing.hero.as_of', 'Widest gap as of {time} UTC', { time: PX.clock(p.as_of).replace(' UTC', '') }) : S('landing.hero.live', 'Widest gap');
+    if ($('#duoL').textContent !== head) $('#duoL').textContent = head;
+    // «Trade the gap» opens this market (the widest gap is not always an open alert on /app)
+    const cta = $('#hero .hero__ctas .btn--primary'); if (cta && cta.getAttribute('href') !== pairUrl(p.key)) cta.setAttribute('href', pairUrl(p.key));
     const ven = (v) => { const side = p.long === v ? 'long' : 'short';
       return `${PX.vname(v, '24')}<span class="t-num">${esc(S('landing4.hero.leg_rate', '{rate}% / h', { rate: pct(p[v].f).replace('%', '') }))}</span>${tag(side).replace('<span class="tag', '<span data-req="hero-' + side + '" class="tag')}`; };
     put($('#duoA'), ven('hl')); put($('#duoB'), ven('lt'));
@@ -117,10 +147,13 @@
     const c = ST.counts || {}, pairs = c.pairs > 0 ? c.pairs : (ST.last_good && ST.last_good.pairs) || '—';
     const v = ST.venues || {}, age = Math.max(PX.vAge(v.hl, ST_AT) || 0, PX.vAge(v.lt, ST_AT) || 0), live = PX.venuesLive(ST, ST_AT);
     const base = Math.max(+(v.hl && v.hl.age_s) || 0, +(v.lt && v.lt.age_s) || 0);
-    const t = live ? S('landing.proof.fresh', '{pairs} markets on both exchanges · read {age_s} s ago', { pairs, age_s: age })
-      : S('landing.proof.stale', '{pairs} markets on both exchanges · last read {time} UTC · retrying', { pairs, time: PX.clock(ST_AT - base).replace(' UTC', '') });
+    const late = delayed();
+    const t = !live ? S('landing.proof.stale', '{pairs} markets on both exchanges · last read {time} UTC · retrying', { pairs, time: PX.clock(ST_AT - base).replace(' UTC', '') })
+      : late ? S('landing.proof.fresh', '{pairs} markets on both exchanges · Free view runs 5 to 30 min late', { pairs })
+      : S('landing.proof.fresh_live', '{pairs} markets on both exchanges · read {age_s} s ago', { pairs, age_s: age });
     const el = $('#nFresh'); if (el.textContent !== t) el.textContent = t;
-    $('#nDot').classList.toggle('dot--warn', !live);
+    // green pulse only over real-time numbers; a grey dot over the Free view, a warn ring while the exchanges are not read
+    const d = $('#nDot'); d.classList.toggle('dot--warn', !live); d.classList.toggle('dot--off', live && late); d.classList.toggle('pulse', live && !late);
   }
   setInterval(() => { if (ST) proof(); }, 1000);
 
@@ -130,7 +163,7 @@
     const top = tilesOf(); const el = $('#rail'); if (!top.length) return;
     const html = top.map((p, i) => { const [pos, sz] = CROPS[i % CROPS.length];
       return `<a class="tile" href="${pairUrl(p.key)}" aria-label="${esc(labelText(p) + ': ' + S('landing4.cases.best.value', '{usd_h} / h', { usd_h: usd(perH(p.net)) }))}">
-        <span class="tile__art"><span class="tile__paint" style="--pos:${pos};--sz:${sz}"></span><span class="tile__rk t-label">${String(i + 1).padStart(2, '0')}</span>
+        <span class="tile__art"><span class="tile__paint" style="--pos:${pos};--sz:${sz}"></span><span class="tile__rk t-label">${String(i + 2).padStart(2, '0')}</span>
           <span class="tile__who" data-ctx="hero">${coin(p, 'hero')}<span class="t-name">${label(p)}</span></span>
           <span class="tile__fig"><span class="t-figl ${PX.gc(perH(p.net))}">${esc(S('landing4.cases.best.value', '{usd_h} / h', { usd_h: usd(perH(p.net)) }))}</span><span class="tile__sp" data-k="${esc(p.key)}">${HOURS[p.key] ? spark(HOURS[p.key]) : ''}</span></span></span>
         <span class="tile__meta"><span class="tile__nm"><span class="t-label">${esc(PX.CLSN(p.cls))}</span><span class="t-nums">${esc(pct(p.net) + ' / h')}</span></span>
@@ -144,19 +177,19 @@
     const c = (ST.counts && ST.counts.by_cls) || {};
     $('#mkCounts').textContent = S(c.fx ? 'landing2.markets.counts_fx' : 'landing2.markets.counts', '', { stocks: c.stock || 0, commodities: c.commodity || 0, fx: c.fx || 0 });
     const CL = [['stock', 'pairs.filter.stocks', 'Stocks'], ['commodity', 'pairs.filter.commodities', 'Commodities'], ['fx', 'pairs.filter.fx', 'Indices & FX']];
-    const shown = new Set([liquid()[0], ...tilesOf()].filter(Boolean).map((p) => p.key)), seen = new Set();
-    const L = liquid().filter((p) => { if (shown.has(p.key) || seen.has(p.cls + ':' + p.sym)) return false; seen.add(p.cls + ':' + p.sym); return true; });
+    const shown = new Set([liquid()[0], ...tilesOf(), sceneOf()].filter(Boolean).map((p) => p.sym));
+    const L = liquid().filter((p) => !shown.has(p.sym));
     const panels = CL.map(([k, id, fb]) => [k, id, fb, L.filter((p) => p.cls === k).slice(0, 4)]).filter((x) => x[3].length);
     const span = panels.length ? 12 / panels.length : 12;
-    put($('#mkClasses'), panels.map(([k, id, fb, ps], i) => `<div class="mk__cls" style="--ct:1/-1;--cd:${1 + i * span}/${1 + (i + 1) * span}"><table class="tbl" data-table><colgroup><col><col class="w-fig"></colgroup><thead><tr><th data-col="m" data-align="start">${esc(S(id, fb))}</th><th data-col="g" data-align="end">${esc(S('app.alerts.col.net', 'Gap / h'))}</th></tr></thead>
-        <tbody>${ps.map((p) => `<tr class="is-link" data-href="${pairUrl(p.key)}"><td data-col="m"><a class="mkt" href="${pairUrl(p.key)}">${coin(p)}<span class="t-name">${label(p)}</span></a></td><td data-col="g" class="r"><span class="t-num ${PX.gc(perH(p.net))}">${esc(S('landing4.cases.best.value', '{usd_h} / h', { usd_h: usd(perH(p.net)) }))}</span></td></tr>`).join('')}</tbody></table></div>`).join(''));
+    put($('#mkClasses'), panels.map(([k, id, fb, ps], i) => `<div class="mk__cls" style="--ct:1/-1;--cd:${1 + i * span}/${1 + (i + 1) * span}"><table class="tbl" data-table aria-label="${esc(S(id, fb))}"><colgroup><col><col class="w-fig"></colgroup><thead><tr><th data-col="m" data-align="start">${esc(S(id, fb))}</th><th data-col="g" data-align="end">${esc(S('app.alerts.col.net', 'Gap / h'))}</th></tr></thead>
+        <tbody>${ps.map((p) => `<tr class="is-link" data-href="${pairUrl(p.key)}"><td data-col="m"><a class="mkt" href="${pairUrl(p.key)}">${coin(p)}<span class="t-name">${label(p)}</span></a></td><td data-col="g" class="r"><span class="t-num ${PX.gc(perH(p.net))}">${esc(S('landing4.cases.best.value', '{usd_h} / h', { usd_h: usd(perH(p.net)) }))}</span></td></tr>`).join('')}</tbody></table>${ps.length < 4 && S('landing2.markets.rest', '') ? `<p class="t-small c-2 mk__rest">${esc(S('landing2.markets.rest', ''))}</p>` : ''}</div>`).join(''));
   }
   document.addEventListener('click', (e) => { const r = e.target.closest('tr[data-href]'); if (r && !e.target.closest('a')) location.href = r.dataset.href; });
 
   // ---- how it works: four steps, one scene state per step (switches when a step crosses the viewport's middle). The four states share
   // one grid cell, so the scene is as tall as its tallest state and switching never moves anything
   function how() {
-    $('#steps').innerHTML = [1, 2, 3, 4].map((i) => `<li class="how__step${i === 1 ? ' on' : ''}" data-i="${i - 1}"><span class="t-label">${String(i).padStart(2, '0')}</span><h3 class="t-h3">${esc(S('landing2.steps.' + i + '.title', ''))}</h3><p class="t-body c-2">${esc(S('landing2.steps.' + i + '.line', ''))}</p>${i === 2 && S('landing2.steps.2.badge', '') ? `<span class="tier tier--holder">${esc(S('landing2.steps.2.badge', ''))}</span>` : ''}</li>`).join('');
+    $('#steps').innerHTML = [1, 2, 3, 4].map((i) => `<li class="how__step${i === 1 ? ' on' : ''}" data-i="${i - 1}"><span class="t-label">${String(i).padStart(2, '0')}</span><h3 class="t-h3">${esc(S('landing2.steps.' + i + '.title', ''))}</h3><p class="t-body c-2">${esc(S('landing2.steps.' + i + '.line', ''))}</p>${badgeOf(i)}</li>`).join('');
     if (!$('#scene .sc')) $('#scene').innerHTML = `<div class="sc on" data-s="0"></div><div class="sc" data-s="1"></div><div class="sc" data-s="2"></div><div class="sc" data-s="3"></div>`;
     sceneSize(); sceneSkel();
     if (how.on) return; how.on = 1;
@@ -172,6 +205,8 @@
       io.observe($('#scene'));
     }
   }
+  // the tier a step needs: 02 Telegram is Holder, 03 one click is Whale (the tiers below say the same)
+  const badgeOf = (i) => { const k = { 2: 'holder', 3: 'whale' }[i], t = k ? S('landing2.steps.' + i + '.badge', '') : ''; return t ? `<span class="tier tier--${k}">${esc(t)}</span>` : ''; };
   function sceneSize() {
     $('#scene [data-s="0"]').innerHTML = `<div class="sc__well"><span class="t-small">${esc(S('app.oneclick.size', 'Size per leg'))}</span><span class="t-figxl">${money(REF)}</span><span class="t-small">${esc(S('calc.position_note', '', { size: money(REF) }))}</span></div>
       <div class="seg seg--fill" role="presentation" style="--n:4">${[1000, 5000, 10000, 25000].map((x) => `<button type="button" data-btn="seg" tabindex="-1" aria-pressed="${x === REF}">${PX.kmoney(x)}</button>`).join('')}</div>`;

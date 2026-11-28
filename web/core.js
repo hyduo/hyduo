@@ -106,6 +106,8 @@
   const reasonTxt = (r) => (REASON_ID[r] ? S(...REASON_ID[r]) : (r || ''));
   const delayNote = (st) => {
     const p = st && Array.isArray(st.pairs) ? st.pairs.find((x) => x && x.delayed) : null; if (!p) return '';
+    // the whole board: crypto runs 5 min behind, the other markets 30 — one number would be wrong for half the rows
+    const ds = new Set(st.pairs.filter((x) => x && x.delayed).map((x) => +x.delay_s || 0)); if (ds.size > 1) return S('state.delayed_mixed', 'Free view · crypto 5 min late, all other markets 30 min late · real-time for holders');
     const min = Math.round((+p.delay_s || 0) / 60);
     return p.as_of ? S('state.delayed', 'Free view · numbers as of {time} UTC ({min} min delay)', { time: clock(p.as_of).replace(' UTC', ''), min })
       : S('state.delayed_wait', 'Free view · numbers appear {min} min after a restart', { min });
@@ -252,6 +254,9 @@
     document.addEventListener('pointerout', (e) => { if (e.pointerType === 'mouse' && e.target.closest && e.target.closest('[data-tip]')) hide(); }, { passive: true });
     document.addEventListener('pointerdown', (e) => { const el = e.target.closest && e.target.closest('[data-tip]'); if (el && e.pointerType !== 'mouse') show(el, true); else hide(); }, { passive: true });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && cur) hide(); });
+    // keyboard: a focusable element with a tip shows it while it has the focus
+    document.addEventListener('focusin', (e) => { const el = e.target; if (el && el.dataset && el.dataset.tip && el.matches(':focus-visible')) show(el, false); });
+    document.addEventListener('focusout', (e) => { if (cur && e.target === cur) hide(); });
     addEventListener('scroll', () => { if (cur) hide(); }, { passive: true });
   })();
   // a11y: every link that opens a new tab says so (one hidden note referenced by aria-describedby)
@@ -480,8 +485,12 @@
   const tkLev = (lv, p) => { const mx = levMax(p) || 0, ok = TK_LEVS.filter((x) => !mx || x <= mx); return ok.includes(+lv) ? +lv : ok[ok.length - 1] || 1; };
   const cents = (x) => Math.round(+x * 100) / 100;
   const ticketPreset = (def) => { const t = store.get(TK_K, null); const d = def || { size_usd: PUB, leverage: 2 }; return { size_usd: t && +t.size_usd > 0 ? +t.size_usd : +d.size_usd || PUB, leverage: t && +t.leverage > 0 ? +t.leverage : +d.leverage || 2 }; };
+  // the ticket's «Details» (numbers, the size line, the risk line): one open / closed state for every ticket on the page
+  let TK_MORE = false;
   function ticket(host, p, o = {}) {
     if (!host) return;
+    // «Details» folds only in the cabinet (its rail must fit one screen); /pair keeps every line of the ticket open as before
+    const fold = document.body.dataset.page === 'app';
     const pr = ticketPreset(o.preset);
     // always the same four steps (no jump when the market's caps land); a step above the pair's max is shown disabled, never offered
     const mx = levMax(p) || 0, levs = TK_LEVS, levOk = (x) => !mx || x <= mx;
@@ -505,7 +514,6 @@
         ${mode === 'margin' ? `<div class="grp" data-prox-group><label class="glabel" for="tkMg" data-prox="label">${esc(S('calc.margin', 'Margin per leg'))}</label><span class="field" data-prox="control"><input class="num" id="tkMg" type="text" inputmode="decimal" autocomplete="off" value="${esc(money(mg))}" aria-label="${esc(S('calc.a11y_margin', 'Margin on each leg, in dollars'))}" aria-describedby="tkMgErr"></span><p class="hint hint--err" id="tkMgErr" data-prox="hint" role="alert" hidden></p></div>` : ''}
         <span class="t-small">${esc(mode === 'margin' ? S('calc.position', 'Size of a leg') : S('app.oneclick.size', 'Size per leg'))}</span>
         <span class="t-figxl" data-tk="size">${money(sz)}</span>
-        <span class="t-small" data-tk="sizen">${esc(S('calc.position_note', '{size} long + {size} short.', { size: money(sz) }))}</span>
       </div>
       ${mode === 'size' ? `<div class="seg seg--fill" role="radiogroup" aria-label="${esc(S('app.oneclick.size', 'Size per leg'))}" style="--n:${SIZES.length}">${SIZES.map((x) => `<button type="button" data-btn="seg" role="radio" aria-checked="${x === sz}" data-sz="${x}">${kmoney(x)}</button>`).join('')}</div>` : ''}
       <div class="tk__legs">${legRow(long, 'long') + legRow(short, 'short')}</div>
@@ -513,21 +521,26 @@
         <div class="seg seg--fill" role="radiogroup" aria-label="${esc(S('calc.leverage', 'Leverage'))}" style="--n:${levs.length}">${levs.map((x) => `<button type="button" data-btn="seg" role="radio" aria-checked="${x === lev}" data-lv="${x}"${levOk(x) ? '' : ' disabled'}>${x}×</button>`).join('')}</div></div>
       <div class="tk__collect"><span class="t-ui">${esc(S('calc.per_h', 'The gap now'))}</span><span class="t-figl ${gap ? gc(perh) : 'c-3'}" data-tk="usd">${gap ? esc(S('calc.per_h_val', '{usd_h} / h', { usd_h: usd(perh) })) : '—'}</span></div>
       ${gap ? '' : `<p class="t-small">${esc(p ? S('calc.no_gap', 'No gap on this market right now.') : S('app.empty.loading', 'Reading Hyperliquid and Lighter…'))}</p>`}
+
+      ${gated ? `<div class="tk__gate stack gap-16"><div class="row gap-12">${ic('lock')}<span class="t-ui">${esc(S('app.open.gate', 'One click on both legs needs Whale.'))}</span></div>
+          <p class="t-small">${esc(S('app.open.manual', 'Open each leg on its exchange: long on {long_venue}, short on {short_venue}, {size} each.', { long_venue: VN[long], short_venue: VN[short], size: money(sz) }))}</p>
+          <div class="row gap-12 tk__manual"><a class="btn btn--secondary" data-btn="secondary" href="${p ? tradeUrl('hl', p) : '#'}" target="_blank" rel="noopener" aria-label="${esc(S('app.alerts.link.hl', 'See it on Hyperliquid'))}">${venue('hl', 1)}<span>${esc(VN.hl)}</span></a><a class="btn btn--secondary" data-btn="secondary" href="${p ? tradeUrl('lt', p) : '#'}" target="_blank" rel="noopener" aria-label="${esc(S('app.alerts.link.lt', 'See it on Lighter'))}">${venue('lt', 1)}<span>${esc(VN.lt)}</span></a></div>
+          <a class="t-ui lnk" href="/token">${esc(S('app.tier.cta', 'See tiers'))}<span class="ar" aria-hidden="true">→</span></a></div>`
+        : `<button class="btn btn--primary btn--block" type="button" data-btn="primary" data-tkgo ${p && gap && !o.closed ? '' : 'disabled'}>${esc(S('app2.steps.cta', 'Open both legs'))}</button>
+          <div class="tk__note"><span class="t-small">${esc(S('app.trade.fallback', 'If the second leg fails, the first closes right away.'))}</span>${gateOpen() ? hbIn('whale') : ''}</div>`}
+
+      ${fold ? `<div class="tk__more"><button class="tk__mbtn t-ui" type="button" data-btn="disclosure" aria-expanded="${TK_MORE}" aria-controls="${host.id || 'tk'}More">${esc(S('calc.details', 'Details'))}</button>` : '<div class="tk__flat" style="display:contents">'}<div class="tk__morein" id="${host.id || 'tk'}More"${fold ? (TK_MORE ? '' : ' hidden') : ' style="display:contents"'}>
+      <span class="t-small" data-tk="sizen">${esc(S('calc.position_note', '{size} long + {size} short.', { size: money(sz) }))}</span>
       <dl class="kv tk__kv">
         ${mode === 'margin' ? '' : `<dt class="t-body">${esc(S('calc.margin', 'Margin per leg'))}</dt><dd class="t-num" data-tk="margin">${usd(sz / lev)}</dd>`}
         <dt class="t-body">${esc(S('app.trade.fees', 'Entry fees, both legs'))}</dt><dd class="t-num" data-tk="fees">${usd(fees)}</dd>
         ${pgap != null ? `<dt class="t-body">${esc(S('app.trade.price_gap', 'Price gap'))}</dt><dd class="t-num">${pct(pgap, 2)}</dd>` : p ? '' : `<dt class="t-body">${esc(S('app.trade.price_gap', 'Price gap'))}</dt><dd class="t-num"><span class="sk sk--txt" data-skeleton>&nbsp;</span></dd>`}
         <dt class="t-body">${esc(S('calc.payback', 'Fees covered in'))}</dt><dd class="t-num" data-tk="pb">${gap && pb != null && isFinite(pb) ? hrs(+pb) : '—'}</dd>
       </dl>
-      ${gated ? `<div class="tk__gate stack gap-16"><div class="row gap-12">${ic('lock')}<span class="t-ui">${esc(S('app.open.gate', 'One click on both legs needs Whale.'))}</span></div>
-          <p class="t-small">${esc(S('app.open.manual', 'Open each leg on its exchange: long on {long_venue}, short on {short_venue}, {size} each.', { long_venue: VN[long], short_venue: VN[short], size: money(sz) }))}</p>
-          <div class="row gap-12 tk__manual"><a class="btn btn--secondary" data-btn="secondary" href="${p ? tradeUrl('hl', p) : '#'}" target="_blank" rel="noopener">${venue('hl', 1)}<span>${esc(S('app.alerts.link.hl', 'See it on Hyperliquid'))}</span></a><a class="btn btn--secondary" data-btn="secondary" href="${p ? tradeUrl('lt', p) : '#'}" target="_blank" rel="noopener">${venue('lt', 1)}<span>${esc(S('app.alerts.link.lt', 'See it on Lighter'))}</span></a></div>
-          <a class="btn btn--secondary btn--block" data-btn="secondary" href="/token">${esc(S('app.tier.cta', 'See tiers'))}</a></div>`
-        : `<button class="btn btn--primary btn--block" type="button" data-btn="primary" data-tkgo ${p && gap && !o.closed ? '' : 'disabled'}>${esc(S('app2.steps.cta', 'Open both legs'))}</button>
-          <div class="tk__note"><span class="t-small">${esc(S('app.trade.fallback', 'If the second leg fails, the first closes right away.'))}</span>${gateOpen() ? hbIn('whale') : ''}</div>`}
-      <p class="t-small tk__risk">${esc(S('pair.risk', 'Funding resets every hour and can flip. Each leg liquidates on its own exchange.'))}</p>
+      <p class="t-small tk__risk">${esc(S('pair.risk', 'Funding resets every hour and can flip. Each leg liquidates on its own exchange.'))}</p></div></div>
     </div>`;
     const put = (sz2, lv2) => { store.set(TK_K, { size_usd: sz2, leverage: lv2 }); if (mode === 'margin') store.set(TK_G, cents(sz2 / lv2)); ticket(host, p, o); if (o.onChange) o.onChange({ size_usd: sz2, leverage: lv2 }); };
+    $$('.tk__mbtn', host).forEach((b) => b.addEventListener('click', () => { TK_MORE = !TK_MORE; b.setAttribute('aria-expanded', String(TK_MORE)); const r = document.getElementById(b.getAttribute('aria-controls')); if (r) r.hidden = !TK_MORE; }));
     $$('[data-md]', host).forEach((b) => b.addEventListener('click', () => { if (b.dataset.md === mode) return; store.set(TK_M, b.dataset.md); if (b.dataset.md === 'margin') store.set(TK_G, cents(sz / lev)); put(sz, lev); }));
     // by margin: the size of a leg = margin × leverage, written in place while typing (the field keeps its focus)
     // a margin that is not a number or under $10: the field says so under it, every figure computed from it shows «—» (never the last

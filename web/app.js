@@ -21,7 +21,7 @@
   let pairsCls = 'all', pairsQ = '', pairsLiquid = true, pairsAll = false, pairSel = null;
   const params = new URLSearchParams(location.search);
   const narrow = () => innerWidth < 768;
-  const roomy = () => ($('#main') ? $('#main').clientWidth : innerWidth) >= 760;
+  const roomy = () => ($('#main') ? $('#main').clientWidth : innerWidth) >= 900;
   const desk = () => innerWidth >= 1024;
 
   if (/^\/app\/how\/?$/.test(location.pathname)) location.replace('/#how');
@@ -223,8 +223,8 @@
     const nx = ME && ME.next && ME.next.need_usd != null ? ME.next : up ? { tier: up, need_usd: Math.max(0, (tu[up] || 0) - have) } : null;
     const goal = nx ? tu[nx.tier] || 0 : 0;
     const w = nx ? (goal ? Math.max(0, Math.min(1, have / goal)) : 0) : 1;
-    return `<div class="tcard" data-ctx="card"><div class="tcard__h">${PX.tokenIcon('card')}<span class="t-label">${esc(S('app.tier.label', 'Tier · by $HYDUO held'))}</span></div>${PX.chipFor(tr)}<span class="t-small">${esc(S('app.tier.value', '{value} held at the 7-day average', { value: val }))}</span>
-      <span class="pbarx" data-chart role="img" aria-label="${esc(nx ? S('app.tier.to_next', '{need} to {tier}', { need: usd(nx.need_usd), tier: PX.TIER_NAME[nx.tier] || '' }) : S('app.tier.top', "You're on the top tier."))}"><i style="transform:scaleX(${w.toFixed(3)})"></i></span>
+    return `<div class="tcard" data-ctx="card"><div class="tcard__h">${PX.tokenIcon('card')}<span class="t-small c-2">${esc(S('app.tier.label', 'Tier · by $HYDUO held'))}</span></div>${PX.chipFor(tr)}<span class="t-small">${esc(S('app.tier.value', '{value} held at the 7-day average', { value: val }))}</span>
+      ${w > 0 ? `<span class="pbarx" data-chart role="img" aria-label="${esc(nx ? S('app.tier.to_next', '{need} to {tier}', { need: usd(nx.need_usd), tier: PX.TIER_NAME[nx.tier] || '' }) : S('app.tier.top', "You're on the top tier."))}"><i style="transform:scaleX(${w.toFixed(3)})"></i></span>` : ''}
       <span class="t-small">${esc(nx ? S('app.tier.to_next', '{need} to {tier} →', { need: usd(nx.need_usd), tier: PX.TIER_NAME[nx.tier] || '' }) : S('app.tier.top', "You're on the top tier."))}</span>${btn}</div>`;
   }
   // phone / tablet: the tab bar is fixed to the bottom (64 + the safe area); the page keeps that room free at its end
@@ -277,10 +277,11 @@
     // the hour's settle window is said here, in the line that always has its room (a banner landing with the data moved the page)
     const settle = ok && ST.settle && ST.settle.active && (!ST.settle.until || +ST.settle.until > PX.nowS()) ? S('app.alerts.settle', 'Rates are resetting after the funding hour.') : '';
     if (settle) { put($('#vs'), `<span class="t-small c-warn">${esc(settle)}</span>`); return; }
-    const t = stall ? stall : !down.length && part ? part : ok ? S('app2.top.fresh', 'Live · read {age_s} s ago', { age_s: age }) : down.length === 1 ? PX.venueDownTxt(down[0], v[down[0]], fetchedAt)
+    const late = !!PX.delayNote(ST);
+    const t = stall ? stall : !down.length && part ? part : ok ? (late ? S('app2.top.fresh', 'Updated {age_s} s ago', { age_s: age }) : S('app2.top.fresh_live', 'Live · updated {age_s} s ago', { age_s: age })) : down.length === 1 ? PX.venueDownTxt(down[0], v[down[0]], fetchedAt)
       : S('app2.top.stale', 'Retrying · last read {time} UTC', { time: PX.clock(fetchedAt - base).replace(' UTC', '') });
     // a warning is said in words and colour, without the live dot (it starts on the column like any text and may wrap)
-    put($('#vs'), ok ? `<span class="dotline t-small"><span class="lidot">${dot('')}</span><span>${esc(t)}</span></span>` : `<span class="t-small c-warn">${esc(t)}</span>`);
+    put($('#vs'), ok && !late ? `<span class="dotline t-small"><span class="lidot">${dot('')}</span><span>${esc(t)}</span></span>` : `<span class="t-small${ok ? '' : ' c-warn'}">${esc(t)}</span>`);
   }
   setInterval(() => { if (!ST) return; freshPill(); if (view === 'alerts' || view === 'pairs') fillExchanges(); }, 1000);
 
@@ -289,14 +290,20 @@
   function banner(k, kind, text, action) { if (text) BAN[k] = { kind, text, action }; else delete BAN[k]; drawBanners(); }
   function banners() {
     const so = !signedIn() && WS.status !== 'unconfigured' && (view === 'alerts' || view === 'pairs');
-    banner('signin', 'acc', so ? S('app.signin.title', 'Sign in with your wallet') : '', so ? { sub: S('app.signin.body', ''), btn: `<button class="btn btn--primary" type="button" data-btn="primary" data-signin ${WS.status === 'loading' ? 'disabled' : ''}>${esc(WS.status === 'loading' ? S('app.signin.waiting', 'Waiting for your wallet…') : S('app.signin.button', 'Sign in'))}</button>` } : null);
+    banner('signin', 'acc', so ? S('app.signin.title', 'Sign in with your wallet') : '', so ? { sub: S('app.signin.body', ''), btn: `<button class="btn btn--row" type="button" data-btn="row" data-signin ${WS.status === 'loading' ? 'disabled' : ''}>${esc(WS.status === 'loading' ? S('app.signin.waiting', 'Waiting for your wallet…') : S('app.signin.button', 'Sign in'))}</button>` } : null);
     // settle window, engine stall and «starting up» live in the page-head lines (#vs, #sub), which keep their room: no banner lands late
     banner('delay', 'warn', ST ? PX.delayNote(ST) : '');
     banner('paused', 'warn', ME && ME.gate === 'on' && ST && ST.token && ST.token.price == null && PX.token().ca ? S('app.errors.price_paused', 'The $HYDUO price cannot be read right now, so tiers are paused.') : '');
   }
+  // one thin line per banner (≤ 56 px on desktop): words on the left, the action on the right. Signed out with the Free delay = one
+  // banner: the delay line carries the Sign in button (the sign-in plate and the Free-view plate were two tall plates before)
   function drawBanners() {
-    const html = Object.entries(BAN).map(([k, b]) => `<div class="banner${b.kind === 'dn' ? ' banner--dn' : b.kind === 'acc' ? ' banner--acc' : ''}" role="status" data-ban="${k}">${b.action
-      ? `<div class="stack gap-8"><span class="t-ui">${esc(b.text)}</span>${b.action.sub ? `<span class="t-small">${esc(b.action.sub)}</span>` : ''}</div>${b.action.btn || ''}` : `<span class="t-body">${esc(b.text)}</span>`}</div>`).join('');
+    const B = { ...BAN };
+    if (B.signin && B.delay) { B.delay = { ...B.delay, action: { btn: B.signin.action && B.signin.action.btn } }; delete B.signin; }
+    // phones: the delay in a few words (every row carries its own «−5 min» / «−30 min»), so the board starts higher
+    if (B.delay && narrow()) B.delay = { ...B.delay, text: S('state.delayed_short', 'Free view · 5–30 min late') };
+    const html = Object.entries(B).map(([k, b]) => `<div class="banner banner--line${b.kind === 'dn' ? ' banner--dn' : b.kind === 'acc' ? ' banner--acc' : ''}" role="status" data-ban="${k}"><p class="banner__t">${b.action && b.action.sub
+      ? `<span class="t-ui">${esc(b.text)}</span> <span class="t-small">${esc(b.action.sub)}</span>` : `<span class="t-small">${esc(b.text)}</span>`}</p>${(b.action && b.action.btn) || ''}</div>`).join('');
     put($('#banners'), html);
     $('#banners').hidden = !html;
   }
@@ -333,9 +340,12 @@
   }
   function railFor(v) {
     const r = $('#rail');
-    r.innerHTML = `<div id="tkHost"></div>
-      ${v === 'alerts' ? `<section class="rblock"><div class="rblock__h"><h2 class="t-h3">${esc(S('app2.activity.title', 'Alert activity'))}</h2><span class="t-small">${esc(S('app2.activity.sub', ''))}</span></div><div class="rbox rbox--4"><table class="tbl tbl--fixed" data-table data-live id="actList" aria-label="${esc(S('app2.activity.title', 'Alert activity'))}"></table></div></section>` : ''}
+    // the rail is the ticket alone; activity and the exchanges follow the detail
+    r.innerHTML = `<div id="tkHost"></div>`;
+    const more = document.createElement('div'); more.className = 'amore'; more.id = 'amore';
+    more.innerHTML = `${v === 'alerts' ? `<section class="rblock"><div class="rblock__h"><h2 class="t-h3">${esc(S('app2.activity.title', 'Alert activity'))}</h2><span class="t-small">${esc(S('app2.activity.sub', ''))}</span></div><div class="rbox rbox--4"><table class="tbl tbl--fixed" data-table data-live id="actList" aria-label="${esc(S('app2.activity.title', 'Alert activity'))}"></table></div></section>` : ''}
       <section class="rblock"><div class="rblock__h"><h2 class="t-h3">${esc(S('app2.venues.title', 'Exchanges'))}</h2><span class="t-small">${esc(S('app2.venues.sub', ''))}</span></div><div id="exList"></div></section>`;
+    const det = $('#detail'); if (det) $('#view').insertBefore(more, det); else $('#view').appendChild(more);
     PX.ticket($('#tkHost'), null, { preset: main(), tier: tier() });
     fillCases(); fillActivity(); fillExchanges();
   }
@@ -386,12 +396,14 @@
   const alCols = () => narrow()
     ? [{ k: 'm', t: esc(S('app.alerts.col.market', 'Market')) }, { k: 'g', t: sortHead(esc(S('app.alerts.col.net', 'Gap / h'))), a: 'end', w: 'w-fig', x: 'aria-sort="descending"' }]
     : [{ k: 'm', t: esc(S('app.alerts.col.market', 'Market')) }, { k: 'g', t: sortHead(esc(S('app.alerts.col.net', 'Gap / h'))), a: 'end', w: 'w-fig', x: 'aria-sort="descending"' }, { k: 'p', t: esc(S('app.alerts.col.payback', 'Fees covered')), a: 'end', w: 'w-pb' },
-      { k: 's', t: esc(S('app.alerts.col.steady', 'Same side')), w: 'w-st' }, ...(roomy() ? [{ k: 'a', t: `<span class="sr">${esc(S('app.alerts.open_both', 'Open both'))}</span>`, a: 'end', w: 'w-act' }] : [])];
+      { k: 's', t: esc(S('app.alerts.col.steady', 'Same side')), w: 'w-st' }];
   function alertsBoard() {
-    return `<section class="boardp al" id="alBoard"><div class="boardp__h"><div class="tabs" role="tablist" id="alTabs"></div><span class="t-small" id="alUnit"></span></div>
+    // the note under the board is there from the first frame (it landed with the data and pushed the detail down)
+    const note0 = signedIn() && wantSrc === 'me' ? '' : alertNote(ST && ST.view === 'free');
+    return `<section class="boardp al${signedIn() ? '' : ' al--solo'}" id="alBoard"><div class="boardp__h"><div class="tabs" role="tablist" id="alTabs"></div><span class="t-small" id="alUnit"></span></div>
       <div class="board board--al" id="alBox" role="region" aria-label="${esc(S('app.alerts.table_title_public', 'Public alerts'))}"><table class="tbl tbl--fixed" data-table data-live id="alT" aria-label="${esc(S('app.alerts.table_title_public', 'Public alerts'))}">${TH(alCols())}<tbody id="alList">${skRows(alCols(), AL_PAGE())}</tbody></table></div>
       <div class="boardp__f"><div class="seg" role="group" id="alWhich" aria-label="${esc(S('app.alerts.view.aria', 'Open or ended gaps'))}"></div><span class="row gap-16"><span id="alOlder"></span>${pagerHtml('al')}</span></div>
-      <p class="boardp__n t-small" id="alNote" hidden></p></section>`;
+      <p class="boardp__n t-small" id="alNote"${note0 ? '' : ' hidden'}>${esc(note0)}</p></section>`;
   }
   const alTabs = () => {
     if (!signedIn()) return `<button class="tab" type="button" data-btn="tab" role="tab" aria-selected="true">${esc(S('app.alerts.table_title_public', 'Public alerts'))}</button>`;
@@ -424,12 +436,21 @@
     const older = alWhich === 'ended' && moreEnded() ? `<button class="btn btn--row" type="button" data-btn="row" data-older>${esc(S('app.alerts.older', 'Show older alerts'))}</button>` : '';
     put($('#alOlder'), older); const ob = $('[data-older]'); if (ob && !ob.dataset.b) { ob.dataset.b = 1; ob.addEventListener('click', olderEnded); }
     const note = alertNote(ST && ST.view === 'free'); const ne = $('#alNote'); if (ne.textContent !== note) ne.textContent = note; ne.hidden = !note;
-    $$('#alList tr[data-id]').forEach((r) => { if (r.dataset.b) return; r.dataset.b = 1; r.addEventListener('click', (e) => { if (e.target.closest('a,button')) return; selId = +r.dataset.id; markSel(); showDetail(false); }); });
+    // row taps: one delegated listener on the document (below), never re-bound per redraw
     $$('#alList [data-open]').forEach((b) => { if (b.dataset.b) return; b.dataset.b = 1; b.addEventListener('click', (e) => { e.stopPropagation(); openBoth(AL.find((a) => String(a.id) === b.dataset.open)); }); });
     markSel();
     showDetail(true);
     renderTop();
   }
+  // board rows (Live gaps, All markets): one listener for every redraw — the gate of a fast redraw (data landing right after a sheet
+  // closed) can't eat a tap
+  document.addEventListener('click', (e) => {
+    const t = e.target; if (!t || !t.closest) return;
+    const ar = t.closest('#alList tr[data-id]');
+    if (ar) { if (t.closest('a,button')) return; selId = +ar.dataset.id; markSel(); showDetail(false); return; }
+    const pr = t.closest('#pRows tr[data-key]');
+    if (pr) { pairSel = pr.dataset.key; $$('#pRows tr[data-key]').forEach((x) => x.setAttribute('aria-current', String(x.dataset.key === pairSel))); pairDetail(false); }
+  });
   const markSel = () => $$('#alList tr[data-id]').forEach((r) => r.setAttribute('aria-current', String(+r.dataset.id === selId)));
   const moreEnded = () => { if (alertsSrc !== 'public' || !AL) return false; const en = AL.filter((a) => a.ended_at != null); if (en.length < 200 || olderDone) return false;
     const last = en.slice().sort((a, b) => b.fired_at - a.fired_at || b.id - a.id).pop(); return !!last && PX.nowS() - last.ended_at < 86400; };
@@ -451,14 +472,20 @@
   const overLimit = (a) => { const m = signedIn() && main(); const pb = a.payback_h_now ?? a.payback_h; return !!(m && a.ended_at == null && pb != null && +m.max_payback_h > 0 && pb > +m.max_payback_h); };
   // $ / h colour: open rows by the money (accent only above $0.00), ended rows muted unless they ended below zero
   const usdCls = (a, v) => (a.ended_at == null ? PX.gc(v) : v != null && v < -0.005 ? 'c-dn' : 'c-2');
+  // one-line gap figure: $ / h, then the % / h muted on the same line (both right-aligned: the right edges line up in every row; a long
+  // value wraps the % under the $ instead of running into the next column)
+  const gfig = (usdTxt, cls, pctTxt) => `<span class="fig fig--l"><span class="t-num ${cls}">${usdTxt}</span><span class="t-nums c-3">${esc(pctTxt)}</span></span>`;
+  // Free view: the row's delay is a short badge («−30 min»); the full sentence is its tip and accessible name (focusable with a keyboard)
+  const dlyTxt = (a) => S('app.alerts.delayed', 'Holders saw this {min} min earlier', { min: Math.round(a.delay_s / 60) });
+  const dly = (a) => (a.delay_s ? `<span class="dly t-small" role="img" data-tip="${esc(dlyTxt(a))}" aria-label="${esc(dlyTxt(a))}"${narrow() ? '' : ' tabindex="0"'}>${esc(S('app.alerts.delayed_badge', '−{min} min', { min: Math.round(a.delay_s / 60) }))}</span>` : '');
   function alertRow(a, p, cols) {
     const isOpen = a.ended_at == null, net = alertNet(a), usdh = alertUsd(a), pb = isOpen ? (a.payback_h_now ?? a.payback_h) : a.payback_h;
-    const nm = S('a11y.alert_row', '{label}: {usd_h} / h on {size} a leg. Show details', { label: PX.labelText(a), usd_h: usd(usdh), size: sizeTxt() });
+    const nm = S('a11y.alert_row', '{label}: {usd_h} / h on {size} a leg. Show details', { label: PX.labelText(a), usd_h: usd(usdh), size: sizeTxt() }) + (a.delay_s ? ' ' + dlyTxt(a) : '');
     const cell = {
-      m: `<td data-col="m"><span class="mkt">${coin(a)}<span class="nm"><span class="row gap-8"><span class="t-name${isOpen ? '' : ' c-2'}">${label(a)}</span>${PX.bk(a, ST && ST.pairs)}</span>${isOpen ? legs(a.long) : `<span class="t-small">${esc(S('app.alerts.ended', 'Ended · {reason}', { reason: PX.reasonTxt(a.end_reason) }))}</span>`}</span></span></td>`,
-      g: `<td data-col="g" class="r"><span class="fig"><span class="t-num ${usdCls(a, usdh)}">${esc(S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(usdh) }))}</span><span class="t-nums">${esc(nb(pct(net) + ' / h'))}</span>${a.delay_s ? `<span class="t-small">${esc(S('app.alerts.delayed', 'Holders saw this {min} min earlier', { min: Math.round(a.delay_s / 60) }))}</span>` : ''}</span></td>`,
-      p: `<td data-col="p" class="r"><span class="fig"><span class="t-num${isOpen ? '' : ' c-2'}">${hasGap(net) ? hrs(pb) : '—'}</span><span class="t-small ${overLimit(a) ? 'c-warn' : 'c-3'}">${overLimit(a) ? esc(S('app.alerts.above_limit', 'above your limit')) : ' '}</span></span></td>`,
-      s: `<td data-col="s"><span class="stcell">${steady(p && p.stab) || '<span class="t-nums">—</span>'}<span class="t-nums">${esc(steadyTxt(p && p.stab))}</span></span></td>`,
+      m: `<td data-col="m"><span class="mkt">${coin(a)}<span class="nm"><span class="row gap-8"><span class="t-name${isOpen ? '' : ' c-2'}">${label(a)}</span>${PX.bk(a, ST && ST.pairs)}</span><span class="row gap-8 nm__l2">${isOpen ? legs(a.long) : `<span class="t-small">${esc(S('app.alerts.ended', 'Ended · {reason}', { reason: PX.reasonTxt(a.end_reason) }))}</span>`}${dly(a)}</span></span></span></td>`,
+      g: `<td data-col="g" class="r">${gfig(esc(S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(usdh) })), usdCls(a, usdh), pct(net))}</td>`,
+      p: `<td data-col="p" class="r">${overLimit(a) ? `<span class="t-num c-warn" data-tip="${esc(S('app.alerts.above_limit', 'above your limit'))}">${hasGap(net) ? hrs(pb) : '—'}</span><span class="sr">${esc(S('app.alerts.above_limit', 'above your limit'))}</span>` : `<span class="t-num${isOpen ? '' : ' c-2'}">${hasGap(net) ? hrs(pb) : '—'}</span>`}</td>`,
+      s: `<td data-col="s"><span class="stcell">${steady(p && p.stab) || '<span class="t-nums">—</span>'}<span class="t-small tnum">${esc(steadyTxt(p && p.stab))}</span></span></td>`,
       a: `<td data-col="a" class="r">${isOpen ? `<button class="btn btn--row" type="button" data-btn="row" data-open="${a.id}">${esc(S('app.alerts.open_both', 'Open both'))}</button>` : `<a class="btn btn--row" data-btn="row" href="${pairUrl(a.key)}">${esc(S('app.alerts.market_page', 'Market page'))}</a>`}</td>`,
     };
     return `<tr class="is-link${isOpen && a.stale ? ' is-stale' : ''}${isOpen ? '' : ' is-ended'}" data-id="${a.id}" tabindex="0" aria-current="${a.id === selId}" aria-label="${esc(nm)}">${cols.map((c) => cell[c.k]).join('')}</tr>`;
@@ -512,7 +539,7 @@
     const cached = PCACHE[a.key] && PCACHE[a.key].d;
     const drawDet = () => put($('#detail'), detailHtml(a, cached ? cached.pair || cached.last || p : p, cached ? cached.hours || [] : null));
     if ((desk() || quiet) && !($('#dlg') && $('#dlg').open)) drawDet();
-    ticketFor(a, p);
+    if (desk() || quiet) ticketFor(a, p); // phone / tablet tap: the sheet carries the ticket, the page's own one is not redrawn under it
     tradebar(a, p);
     if (!desk() && !quiet) { openSheet(a, p, cached ? cached.hours || [] : null); const dd = $('#dlg'); if (dd) dd.addEventListener('close', drawDet, { once: true }); }
     if (detKey !== a.key || !cached) {
@@ -1192,14 +1219,20 @@
       { k: 'l', t: vHead('lt'), a: 'end', w: 'w-rate' }, { k: 'g', t: sortHead(esc(S('pairs.col.net', 'Gap / h'))), a: 'end', w: 'w-fig', x: 'aria-sort="descending"' }, { k: 'p', t: esc(S('pairs.col.payback', 'Fees covered')), a: 'end', w: 'w-pb' }];
   const PCLS = [['all', 'pairs.filter.all', 'All'], ['crypto', 'pairs.filter.crypto', 'Crypto'], ['stock', 'pairs.filter.stocks', 'Stocks'], ['commodity', 'pairs.filter.commodities', 'Commodities'], ['fx', 'pairs.filter.fx', 'Indices & FX']];
   function pairsHtml() {
-    const chips = PCLS.map(([k, id, fb]) => `<button type="button" data-btn="seg" aria-pressed="${pairsCls === k}" data-pc="${k}"><span data-pl="${k}">${esc(k === 'all' && pairsLiquid ? S('pairs.filter.all_liquid', 'All · {n} liquid', { n: '\u2007\u2007\u2007' }) : S(id, fb))}</span>${k === 'all' && pairsLiquid ? '' : ' '}<span class="t-nums" data-pn="${k}"></span></button>`).join('');
+    // every chip = class name · count, the count in mono t-3 (all counts are the same kind: markets of that class that pass Liquid only
+    // and the search, so the classes add up to All); one row, scrolls sideways when it doesn't fit (a fade on the side that has more)
+    const chips = PCLS.map(([k, id, fb]) => `<button type="button" data-btn="seg" aria-pressed="${pairsCls === k}" data-pc="${k}"><span data-pl="${k}">${esc(S(id, fb))}</span><span class="pc__d c-3" aria-hidden="true">·</span><span class="t-nums c-3" data-pn="${k}"></span></button>`).join('');
     return `<section class="boardp pv"><div class="filters"><div class="seg filters__cls" role="group">${chips}</div>
         <span class="liq"><button class="switch" type="button" data-btn="switch" role="switch" aria-checked="${pairsLiquid}" id="pLiq" aria-label="${esc(S('pairs.filter.liquid', 'Liquid only'))}"><span><i></i></span></button><span class="t-ui" data-tip="${esc(S('pairs.filter.liquid_help', ''))}">${esc(S('pairs.filter.liquid', 'Liquid only'))}</span></span>
         <div class="grp" data-prox-group><label class="field" data-prox="control">${ic('search')}<input type="search" id="pQ" placeholder="${esc(S('pairs.search', 'Search markets'))}" value="${esc(pairsQ)}" aria-label="${esc(S('pairs.search', 'Search markets'))}"></label></div></div>
       <div class="board board--p" id="pBox" role="region" aria-label="${esc(S('nav.pairs', 'All markets'))}"><table class="tbl tbl--fixed" data-table data-live id="pT" aria-label="${esc(S('nav.pairs', 'All markets'))}">${TH(pairCols())}<tbody id="pRows">${skRows(pairCols(), P_PAGE)}</tbody></table></div>
       <div class="boardp__f"><span class="t-small">${esc(S('pairs.filter.liquid_help', ''))}</span>${pagerHtml('p')}</div></section>`;
   }
+  // the class chips scroll sideways when they don't fit: the side with more chips fades (data-more = l / r), nothing else changes
+  function clsHint() { const c = $('.filters__cls'); if (!c) return; const m = []; if (c.scrollLeft > 1) m.push('l'); if (c.scrollLeft + c.clientWidth < c.scrollWidth - 1) m.push('r'); const v = m.join(' '); if ((c.dataset.more || '') !== v) c.dataset.more = v; }
+  addEventListener('resize', clsHint, { passive: true });
   function bindPairs() {
+    const cc = $('.filters__cls'); if (cc) cc.addEventListener('scroll', clsHint, { passive: true });
     $$('[data-pc]').forEach((b) => b.addEventListener('click', () => { pairsCls = b.dataset.pc; $$('[data-pc]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); PG.p = 0; fillPairs(); }));
     $('#pLiq').addEventListener('click', (e) => { pairsLiquid = !pairsLiquid; e.currentTarget.setAttribute('aria-checked', String(pairsLiquid)); fillPairs(); });
     $('#pQ').addEventListener('input', (e) => { pairsQ = e.target.value; PG.p = 0; fillPairs(); });
@@ -1215,21 +1248,19 @@
       $$('[data-pn]').forEach((b) => { b.textContent = ''; }); return;
     }
     const base = ST.pairs.filter((p) => (!pairsLiquid || p.liquid) && (!q || (p.sym + ' ' + p.label).toLowerCase().includes(q)));
-    $$('[data-pn]').forEach((b) => { const k = b.dataset.pn; const n = base.filter((p) => k === 'all' || p.cls === k).length;
-      // «All · 125 liquid» while Liquid only is on (the count is part of the words), «All 193» when it is off
-      if (k === 'all') { const lb = $('[data-pl="all"]'); const t = pairsLiquid ? S('pairs.filter.all_liquid', 'All · {n} liquid', { n: String(n).padStart(3, '\u2007') }) : S('pairs.filter.all', 'All') + ' '; if (lb && lb.textContent !== t) lb.textContent = t; const c = pairsLiquid ? '' : String(n); if (b.textContent !== c) b.textContent = c; b.hidden = pairsLiquid; return; }
-      const t = String(n); if (b.textContent !== t) b.textContent = t; });
+    $$('[data-pn]').forEach((b) => { const k = b.dataset.pn; const t = String(base.filter((p) => k === 'all' || p.cls === k).length); if (b.textContent !== t) b.textContent = t; });
+    clsHint();
     const ps = base.filter((p) => pairsCls === 'all' || p.cls === pairsCls).sort((a, b) => b.net - a.net);
     const shown = page('p', ps, P_PAGE);
     const hot = esc(S('pairs.hot', 'Above the alert level'));
     const row = (p) => { const gap = hasGap(p.net), lev = PX.levMax(p), v = perH(p.net);
       const cell = { m: `<td data-col="m"><span class="mkt">${coin(p)}<span class="nm"><span class="row gap-8"><span class="t-name">${label(p)}</span>${PX.bk(p, ST.pairs)}${p.hot && p.liquid ? `<span class="lidot" data-tip="${hot}">${dot('acc')}</span>` : ''}</span>${gap ? `<span class="row gap-8 nm__l2">${legs(p.long)}</span>` : ''}</span></span></td>`,
         x: `<td data-col="x" class="r"><span class="t-num">${lev ? lev + '×' : '—'}</span></td>`, h: `<td data-col="h" class="r"><span class="t-num">${pct(p.hl.f)}</span></td>`, l: `<td data-col="l" class="r"><span class="t-num">${pct(p.lt.f)}</span></td>`,
-        g: `<td data-col="g" class="r"><span class="fig"><span class="t-num ${gap ? PX.gc(v) : 'c-3'}">${gap ? esc(S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(v) })) : '—'}</span><span class="t-nums">${esc(nb(pct(p.net) + ' / h'))}</span></span></td>`,
+        g: `<td data-col="g" class="r">${gfig(gap ? esc(S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(v) })) : '—', gap ? PX.gc(v) : 'c-3', pct(p.net))}</td>`,
         p: `<td data-col="p" class="r"><span class="t-num">${gap ? hrs(p.payback_h) : '—'}</span></td>` };
       return `<tr class="is-link${p.stale ? ' is-stale' : ''}" data-key="${esc(p.key)}" tabindex="0" aria-current="${p.key === pairSel}">${cols.map((c) => cell[c.k]).join('')}</tr>`; };
     put(el, shown.length ? shown.map(row).join('') : `<tr><td data-col="m"><span class="t-small">${esc(S('app.empty.pairs', 'No markets match this filter.'))}</span></td>${cols.slice(1).map((c) => `<td data-col="${c.k}"></td>`).join('')}</tr>`);
-    $$('#pRows tr[data-key]').forEach((r) => { if (r.dataset.b) return; r.dataset.b = 1; r.addEventListener('click', () => { pairSel = r.dataset.key; $$('#pRows tr[data-key]').forEach((x) => x.setAttribute('aria-current', String(x.dataset.key === pairSel))); pairDetail(false); }); });
+    // row taps: delegated (below)
     const sig = pairsCls + '|' + pairsQ + '|' + pairsLiquid; if (fillPairs.sig != null && fillPairs.sig !== sig) PX.say(S('a11y.pairs.count', '{n} markets shown', { n: ps.length })); fillPairs.sig = sig;
     if (!pairSel && shown[0]) pairSel = shown[0].key;
     pairDetail(true);

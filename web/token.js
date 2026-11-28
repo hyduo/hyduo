@@ -7,20 +7,21 @@
   let T = null, WS = PXW.state(), ME = null;
   PX.chrome('token');
   addEventListener('px:strings', () => { if (T) render(); });
-  const DEF = { ca: null, gate: 'open', tiers_usd: { holder: 50, whale: 200 }, delay_s: { crypto: 300, rwa: 1800 } };
-  let got = false;
-  const first = PX.tokenP.then((t) => { T = t; got = true; }).catch(() => {});
+  // until /api/token answers, the launch-state bits (CA, its note, the «open until launch» banner, the X button) are skeletons — never the
+  // pre-launch copy drawn over a live token. If it never answers (core keeps its defaults: no «price» key), the CA slot says so.
+  let got = false, failed = false;
+  const first = PX.tokenP.then((t) => { T = t; got = true; failed = !t || !('price' in t); }).catch(() => { got = true; failed = true; });
   PX.boot(first).then(async () => {
-    if (!got) { T = DEF; render(); }
+    if (!got) { T = PX.token(); render(true); }
     await first;
-    if (!T) T = DEF;
+    if (!T) T = PX.token();
     render();
     PXW.on((s) => { const was = WS.status; WS = s; if (s.status === 'in' && (was !== 'in' || !ME)) loadMe(); else your(); });
   });
   async function loadMe() { try { ME = await PXW.call('/api/me'); } catch { ME = null; } your(); }
 
-  function render() {
-    const open = T.gate === 'open', ca = PX.caOf();
+  function render(pending) {
+    const open = !pending && !failed && T.gate === 'open', ca = PX.caOf();
     const kk = S('token.kicker', ''); const kl = $('#tkKick .t-label'); if (!kl || kl.textContent !== kk) $('#tkKick').innerHTML = `${PX.tokenIcon('card')}<span class="t-label">${esc(kk)}</span>`;
     $('#open').hidden = !open; if ($('#openT').textContent !== S('token.open', '')) $('#openT').textContent = S('token.open', '');
     const h = T.tiers_usd || { holder: 50, whale: 200 }, d = T.delay_s || { crypto: 300, rwa: 1800 };
@@ -42,16 +43,24 @@
     const head = (k) => `<span class="thd">${PX.chipFor(k)}${price[k] ? `<span class="t-small">${esc(price[k])}</span>` : ''}</span>`;
     $('#tt').innerHTML = PX.TH([{ k: 'f', t: esc(S('token.table.feature', 'What you get')) }, { k: 'a', t: head('free'), w: 'w-tier' }, { k: 'b', t: head('holder'), w: 'w-tier' }, { k: 'c', t: head('whale'), w: 'w-tier' }])
       + `<tbody>${rows.map(([k, a, b, c]) => `<tr><td data-col="f"><span class="t-body">${PX.nbh(esc(S(k, '')))}</span></td><td data-col="a">${a}</td><td data-col="b">${b}</td><td data-col="c">${c}</td></tr>`).join('')}</tbody>`;
-    // ≤ 767 the same rows as three cards, one per tier
+    // ≤ 1023 the same rows as three cards, one per tier: each feature over its value (a feature line can run long; a two-column list
+    // squeezed it into three lines beside a short «Yes»)
     $('#tcards').innerHTML = ['free', 'holder', 'whale'].map((k, i) => `<div class="tcard2${k === 'whale' ? ' tcard2--whale' : ''}"><div class="tcard2__h">${PX.chipFor(k)}${price[k] ? `<span class="t-small">${esc(price[k])}</span>` : ''}</div>
-      <dl class="kv">${rows.map((r) => `<dt class="t-small">${PX.nbh(esc(S(r[0], '')))}</dt><dd>${r[i + 1]}</dd>`).join('')}</dl></div>`).join('');
+      <div class="tcl">${rows.map((r) => `<div class="tcl__i"><span class="t-small c-2">${PX.nbh(esc(S(r[0], '')))}</span>${r[i + 1]}</div>`).join('')}</div></div>`).join('');
+    // pending: the panel keeps the shape of its default state (no CA yet), but its words stay invisible until /api/token says which
+    // state is true — no pre-launch copy flashes over a live token, and nothing in the rail moves when the answer lands
+    $('#caP').classList.toggle('is-pending', !!pending);
+    if (failed && !ca && !pending) { $('#ca').innerHTML = `<p class="t-body c-2">${esc(S('app.errors.generic', 'Something went wrong. Try again.'))}</p>`; $('#caN').innerHTML = '&nbsp;'; $('#tkCta').innerHTML = ''; }
+    else {
     $('#ca').innerHTML = PX.caSlot(true);
     $('#caN').textContent = ca ? S('token.ca.posted', '') : S('token.ca.pending', '');
-    $('#tkCta').innerHTML = ca ? '' : PX.XH ? `<a class="btn btn--secondary" data-btn="secondary" href="${PX.xUrl()}" target="_blank" rel="noopener">${PX.XMARK}<span>${esc(innerWidth < 420 ? S('tiers.cta.prelaunch_short', 'Follow on X') : S('tiers.cta.prelaunch', ''))}</span></a>` : '';
+    // the next step once the token is out: where to get it (Montra, the pool's venue) — a quiet secondary link, no price talk
+    $('#tkCta').innerHTML = ca ? `<a class="t-ui lnk tkbuy" href="https://montramarkets.xyz/token/${esc(ca)}" target="_blank" rel="noopener">${PX.tokenIcon('row')}<span data-s="token.buy" data-fb>${esc(S('token.buy', 'Get $HYDUO on Montra'))}</span><span class="ar" aria-hidden="true">↗</span></a>` : PX.XH ? `<a class="btn btn--secondary" data-btn="secondary" href="${PX.xUrl()}" target="_blank" rel="noopener">${PX.XMARK}<span>${esc(innerWidth < 420 ? S('tiers.cta.prelaunch_short', 'Follow on X') : S('tiers.cta.prelaunch', ''))}</span></a>` : '';
+    }
     // where $HYDUO lives: the Elysium badge as the kicker, the title, chain / gas / pool (the pool row says where it launches), where the trades run
     const kv = (l, v) => `<dt class="t-body">${esc(S('token.where.' + l + '.label', ''))}</dt><dd class="t-body">${v}</dd>`;
-    $('#where').innerHTML = `<span class="badge t-small">${PX.built('token.where.built')}</span><div class="row gap-16" data-ctx="card">${PX.tokenIcon('card')}<h2 class="t-h2">${esc(S('token.where.title', ''))}</h2></div>
-      <dl class="kv kv--mid">${kv('chain', esc(S('token.where.chain.value', '')))}${kv('gas', `${PX.coin({ sym: 'HYPE' }, 'card')}<span>${esc(S('token.where.gas.value', ''))}</span>`)}${kv('pool', `${PX.tokenIcon('card')}<span>${esc(S('token.where.pool.value', ''))}</span>`)}</dl>
+    $('#where').innerHTML = `<div class="row gap-16" data-ctx="card">${PX.tokenIcon('card')}<h2 class="t-h3">${esc(S('token.where.title', ''))}</h2></div>
+      <dl class="kv kv--mid">${kv('chain', esc(S('token.where.chain.value', '')))}${kv('gas', `${PX.coin({ sym: 'HYPE' }, 'card')}<span>${esc(S('token.where.gas.value', ''))}</span>`)}${kv('pool', `<span class="wh__pair">${PX.tokenIcon('card')}${PX.coin({ sym: 'HYPE' }, 'card')}</span><span>${esc(S('token.where.pool.value', ''))}</span>`)}</dl>
       <p class="t-small">${esc(S('token.where.trades', ''))}</p>`;
     your();
   }
@@ -65,7 +74,7 @@
       return;
     }
     const t = (ME && ME.tier) || 'free';
-    el.innerHTML = `<div class="stack gap-8"><span class="t-num addr--full">${esc(WS.address || '')}</span>${T.gate === 'open' ? `<span class="tier tier--open">${esc(S('app.tier.chip.prelaunch', 'All open until launch'))}</span>` : PX.chipFor(t)}</div>`
+    el.innerHTML = `<div class="stack gap-8">${WS.address ? PX.addrHtml(WS.address) : ''}${T.gate === 'open' ? `<span class="tier tier--open">${esc(S('app.tier.chip.prelaunch', 'All open until launch'))}</span>` : PX.chipFor(t)}</div>`
       + (ME && ME.value_usd != null ? `<p class="t-body">${esc(S('token.your.value', '{value} at the 7-day average price', { value: usd(ME.value_usd) }))}</p>` : '')
       + (ME && ME.next && ME.next.need_usd != null ? `<p class="t-body">${esc(S('token.your.next', '{need} more to reach {tier}', { need: usd(ME.next.need_usd), tier: PX.TIER_NAME[ME.next.tier] || '' }))}</p>`
         : ME && t === 'whale' && T.gate !== 'open' ? `<p class="t-body">${esc(S('token.your.top', ''))}</p>` : '');

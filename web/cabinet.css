@@ -135,15 +135,17 @@
 [data-pn]{display:inline-block;min-width:3ch;text-align:left}
 
 /* ---------- filters (all markets) ---------- */
-.filters{display:flex;flex-wrap:wrap;align-items:center;column-gap:16px;row-gap:24px;padding:16px 24px;box-shadow:inset 0 -1px 0 var(--line-1)}
+.filters{display:flex;flex-wrap:wrap;align-items:center;column-gap:16px;row-gap:16px;padding:16px 24px;box-shadow:inset 0 -1px 0 var(--line-1)}
 @media (max-width:767px){.filters{padding:16px}}
-/* five class segments on an even grid, no ragged lines: «All» takes two cells — phones 2 columns (All / Crypto Stocks / Commodities
-   Indices & FX), from 768 three (All Crypto / Stocks Commodities Indices & FX) */
-.filters__cls{flex-basis:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;background:none;padding:0}
-.filters__cls > button:first-child{grid-column:span 2}
-@media (min-width:768px){.filters__cls{grid-template-columns:repeat(3,minmax(0,1fr))}}
-.filters__cls > button{display:inline-flex;align-items:center;justify-content:center;min-width:0;white-space:nowrap}
-.filters__cls > button{background:var(--ink-3)}
+/* class chips: one row, every chip «Name · 51» (count in mono t-3), the chosen one by style; when the row doesn't fit it scrolls
+   sideways (no vertical scroll, the wheel passes on) and the side that has more fades out */
+.filters__cls{flex-basis:100%;display:flex;flex-wrap:nowrap;gap:8px;background:none;padding:0;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none}
+.filters__cls::-webkit-scrollbar{display:none}
+.filters__cls[data-more="r"]{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent)}
+.filters__cls[data-more="l"]{-webkit-mask-image:linear-gradient(90deg,transparent,#000 48px);mask-image:linear-gradient(90deg,transparent,#000 48px)}
+.filters__cls[data-more="l r"]{-webkit-mask-image:linear-gradient(90deg,transparent,#000 48px,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(90deg,transparent,#000 48px,#000 calc(100% - 48px),transparent)}
+.filters__cls > button{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;background:var(--ink-3)}
+.filters__cls > button > [data-pn]{min-width:3ch;text-align:left}
 .filters > .liq{margin-right:auto}
 .filters > .grp{width:280px}
 @media (max-width:1023px){.filters > .grp{width:100%}}
@@ -330,3 +332,128 @@ html.si .pre-si,html[data-v]:not([data-v="alerts"]):not([data-v="pairs"]) .pre-s
 tr.is-link:focus-visible{outline-offset:-2px}
 /* the search field focus: a 2 px accent ring */
 .filters .field:focus-within{box-shadow:inset 0 0 0 2px var(--acc)}
+
+/* ---------- compact cabinet.
+   Refs: Refero 8095e63c (Kraken markets: one-line rows, a thin notice strip), 7e48ec24 (Stocktwits: dense two-line symbol rows,
+   compact side list); level: a premium funding board (62 px rows). Rows 64: market = ticker line + legs line, every other cell one line. ---- */
+@media (min-width:1024px){.ashell{padding-top:32px}.side{top:104px}}
+.amain,.aview{gap:24px}
+.ahead{gap:12px}
+#banners{gap:8px}
+/* one thin banner: words left (may wrap to a second line), the action right; 56 px on desktop */
+.banner--line{align-items:center;min-height:56px;padding:8px 16px}
+@media (max-width:767px){.banner--line{flex-direction:row;padding:8px 16px}}
+.banner__t{flex:1;min-width:0;text-wrap:pretty}
+.banner__t > .t-ui{margin-right:8px}
+.banner--line > .btn{flex:none}
+/* tables: from 768 every board row is ONE line, 56 px (coin 32 + 12 above and below: text keeps 12 px from the rules);
+   the market cell runs ticker · deployer chip · legs · delay badge on that line. Phones: two-line cards, 82 px (16 px to the rules,
+   12 between the lines — the gate's rule and proximity clearances) */
+.tbl--fixed tbody tr{height:56px}
+.tbl--fixed td{padding-block:12px}
+.tbl .mkt .nm{gap:12px}
+@media (min-width:768px){.tbl .mkt .nm{flex-direction:row;flex-wrap:wrap;align-items:center;column-gap:12px;row-gap:12px}}
+@media (max-width:767px){.tbl--fixed tbody tr{height:86px}.tbl--fixed td{padding-block:16px}}
+/* lists that stay two lines at every width (rail activity, preset matches): 82 px rows */
+#actList tbody tr,#prLive tbody tr{height:82px}
+#actList td,#prLive td{padding-block:16px}
+.tbl .nm .row.nm__l2{flex-wrap:nowrap;align-items:center}
+.tbl .nm__l2 .legs{column-gap:8px}
+.tbl .nm__l2 .legs .vm{width:16px;height:16px}
+.tbl .nm__l2 .legs__t{display:none}
+/* $ / h and % / h on one line, both right-aligned (the % muted); a value too long for the cell wraps the % under the $ */
+.fig--l{flex-direction:row;flex-wrap:wrap;justify-content:flex-end;align-items:baseline;column-gap:8px;row-gap:8px}
+/* same side: the 24-hour bar and «20 of 24 h» on one line */
+.stcell{flex-direction:row;flex-wrap:wrap;align-items:center;column-gap:8px;row-gap:8px}
+.stcell > .steady{width:48px}
+.tnum{font-variant-numeric:tabular-nums}
+/* the Free-view delay badge: «−30 min», the full sentence in its tip */
+.dly{display:inline-flex;align-items:center;flex:none;padding:0 4px;border-radius:2px;box-shadow:inset 0 0 0 1px var(--line-2);color:var(--t-2);white-space:nowrap;font-variant-numeric:tabular-nums;cursor:help}
+.dly:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.tbl .w-fig{width:176px}.tbl .w-pb{width:124px}.tbl .w-st{width:140px}.tbl .w-lev{width:64px}
+@media (max-width:767px){.tbl .w-fig{width:112px}}
+/* side menu: 36 px items (mouse only: the menu exists from 1024), tighter groups and tier card */
+.side{gap:24px}
+.sgrp > .t-label{margin-bottom:4px}
+@media (min-width:1024px){.side .sitem{min-height:36px;padding-block:8px}}
+.tcard{gap:12px;padding-top:16px}
+.tcard__h{gap:8px}
+/* right rail: lower blocks, key–value rows on one line */
+.rail{gap:24px}
+.rblock{gap:12px;padding:16px 24px}
+@media (max-width:767px){.rblock{padding:16px}}
+.rblock__h{gap:12px}
+.vrow{padding-block:8px}
+.vrow > .stack{gap:8px;min-height:0}
+.tk{gap:16px;padding:16px 24px}
+@media (max-width:767px){.tk{padding:16px}}
+.tk__well{padding:16px}
+.tk__leg{padding-block:8px}
+.tk__levh{flex-direction:row;flex-wrap:wrap;align-items:baseline;justify-content:space-between;column-gap:16px;row-gap:8px}
+.tk__kv{row-gap:8px}
+.tk__gate{padding:12px 16px}
+/* «Get set up»: lower strip */
+.strip{min-height:56px;padding-block:12px}
+@media (min-width:1024px){.gs__i{min-height:32px}}
+/* one exact page of rows under the 48 px head: the box never moves the page */
+@media (min-width:768px){.tbl col.w-fig:last-child{width:184px}}
+.board--al,.board--o{height:376px}
+@media (min-width:1440px){.board--al{height:600px}}
+@media (max-width:767px){.board--al,.board--o{height:532px}}
+.board--p{height:608px}
+@media (max-width:767px){.board--p{height:860px}}
+.rbox--4{height:368px}
+/* ≥ 1440 the board takes 7 columns and the rail 3: the one-line market cell (ticker, chip, legs, delay) needs the room */
+@media (min-width:1440px){.amain{grid-column:3 / 10}.rail{grid-column:10 / 13}}
+/* «Get set up» is one line at every width (label · the next step · Hide), the phone pattern: the board starts higher */
+.strip--gs{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:16px;row-gap:0}
+.strip--gs > .strip__h{display:contents}
+.strip--gs > .strip__h > .t-label{grid-column:1;grid-row:1;width:auto}
+.strip--gs > .strip__h > [data-gshide]{grid-column:3;grid-row:1}
+.strip--gs > .gs{grid-column:2;grid-row:1;display:block}
+.strip--gs .gs__i:not(.next){display:none}
+@media (min-width:768px){.tbl .mkt{gap:8px}.tbl .mkt .nm{column-gap:8px}}
+/* 768–1023: the same-side cell keeps the bar (its words are the bar's accessible name), the market cell keeps one line */
+@media (min-width:768px) and (max-width:1023px){.tbl .w-st{width:104px}.stcell > .t-small{display:none}}
+@media (min-width:768px) and (max-width:1023px){.tbl--fixed th:first-child,.tbl--fixed td:first-child{padding-left:12px}}
+/* exact pages: 56 px rows draw a 1 px rule under them (57 a row), phone cards 82 + 1 */
+.board--al,.board--o{height:392px}
+@media (min-width:1440px){.board--al{height:624px}}
+@media (max-width:767px){.board--al,.board--o{height:570px}}
+.board--p{height:624px}
+@media (max-width:767px){.board--p{height:920px}}
+.rbox--4{height:392px}
+.tk > .btn--primary{margin-top:8px}
+/* a gap figure longer than its cell breaks inside the cell (never runs into the market column) */
+.fig--l > span{min-width:0;overflow-wrap:anywhere}
+@media (max-width:767px){.tbl .w-fig{width:128px}}
+@media (min-width:768px){.tbl col.w-pb:last-child{width:136px}}
+.tk > .tk__collect{margin-top:8px}
+/* Open · Ended keeps its room before the alerts land (the pager under it never moves) */
+.boardp__f > .seg{min-height:var(--h-seg)}
+/* batch 2: the rail is the ticket alone; activity and exchanges follow the detail in the main column */
+.amore{display:contents}
+.tk__mbtn{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;padding:0;text-align:left;color:var(--t-1);box-shadow:inset 0 1px 0 var(--line-1)}
+.tk__mbtn::after{content:"+";color:var(--t-2)}
+.tk__mbtn[aria-expanded="true"]::after{content:"−"}
+.tk__morein{padding-top:16px}
+/* phones, signed out: the board has one list, so no tab row and no unit line above it (the trade bar carries the size) */
+@media (max-width:767px){.al--solo > .boardp__h{display:none}.ashell{padding-top:16px}}
+/* ticket: «Size per leg» and the size on one line; the venue links of the Whale gate side by side */
+.tk__well{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;column-gap:16px;row-gap:16px}
+.tk__well > .seg,.tk__well > .grp{grid-column:1 / -1}
+.tk__manual{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tk__manual > .btn{min-width:0}
+.tk__morein{display:flex;flex-direction:column;gap:16px}
+/* phones: tighter head of the page; the delay badge in the label role (one 17 px line: 82 px cards) */
+@media (max-width:767px){
+  .amain,.aview{gap:16px}
+  .dly{font-family:var(--mono);font-weight:500;font-size:var(--fs-label);line-height:1.3;letter-spacing:.08em;text-transform:uppercase}
+  .tbl--fixed tbody tr{height:82px}
+  .board--al,.board--o{height:546px}
+  .board--p{height:880px}
+}
+.tk__morein[hidden]{display:none}
+/* Details is the last part of the ticket: opening it pushes nothing; 16 px from the text above it */
+.tk__more{margin-top:8px}
+.tk__well{row-gap:24px}
