@@ -1,0 +1,5 @@
+@noble/curves 1.8.0   (curves/: byte-identical to the npm 1.8.0 esm files except the two import lines that point at ../hashes/)
+@noble/hashes 1.4.0   (hashes/: byte-identical to the npm 1.4.0 esm files except utils.js's import of ./crypto.js)
+lighter-signer-web.wasm  elliottech/lighter-go v1.0.12  sha256 95c9dd38373405691498c52c0feb72338e6bb00e90362227efe59fb12523c5ae
+wasm_exec.js             golang/go go1.23.1 misc/wasm/wasm_exec.js
+identified 13.11.2026 by comparing every file with local npm copies (curves 1.4.2/1.8.0/1.8.1/1.9.x, hashes 1.3.3/1.4.0/1.7.x/1.8.0)

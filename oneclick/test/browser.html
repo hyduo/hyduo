@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One-click self-test</title>
+<style>
+  :root { --bg: #fff; --fg: #111; --ok: #0a7a3d; --bad: #b00020; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #111; --fg: #eee; --ok: #4ade80; --bad: #f87171; } }
+  body { background: var(--bg); color: var(--fg); font: 14px/1.5 ui-monospace, Menlo, monospace; margin: 16px; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+</style>
+</head>
+<body>
+<h1>One-click self-test (browser)</h1>
+<p>Loads the modules as the page would, checks signing against the Python SDK vectors, the IndexedDB key store and the Lighter signer with a throwaway seed. No wallet, nothing sent.</p>
+<pre id="out"></pre>
+<script type="module">
+  const out = document.getElementById('out');
+  const res = [];
+  const line = (ok, name, info = '') => { res.push(ok); out.insertAdjacentHTML('beforeend', `<span class="${ok ? 'ok' : 'bad'}">${ok ? 'ok  ' : 'FAIL'}</span> ${name} ${info}\n`); };
+  try {
+    const S = await import('../hl-sign.js');
+    const K = '0x0123456789012345678901234567890123456789012345678901234567890123';
+    const a = S.orderAction([S.orderWire({ asset: 1, isBuy: true, px: '100', sz: '100', tif: 'Gtc' })]);
+    const sg = S.signL1(K, a, 0);
+    line(BigInt(sg.r) === 0xd65369825a9df5d80099e513cce430311d7d26ddf477f5b3a33d2806b100d78en && sg.v === 28, 'SDK order vector (mainnet)');
+    const C = await import('../common.js');
+    const addr = S.addressOf(C.randomHex()), s1 = await C.secret('selftest', addr, true, true), s2 = await C.secret('selftest', addr, false);
+    line(s1 && s1 === s2 && C.keep() === 'stored', 'IndexedDB key store round trip', C.keep());
+    await C.forgetSecret('selftest', addr);
+    line((await C.secret('selftest', addr, false)) === null, 'forget removes it');
+    const LT = await import('../lighter.js');
+    const t0 = performance.now(), c = await LT.call('_createClient', C.randomHex(), LT.CHAIN, 123456789, 0, LT.KEY_IDX);
+    line(String(c.body).startsWith('Register Lighter Account') && !c.prv, 'Lighter signer loads and creates a client', `${Math.round(performance.now() - t0)} ms`);
+    const o = JSON.parse((await LT.call('_signCreateOrder', 123456789, 1, 1, '7', '10', 1, 1, 0, 1, '0', 0, 0)).txInfo);
+    line(o.MarketIndex === 1 && o.ReduceOnly === 1 && !!o.Sig, 'Lighter signs an order');
+    const H = await import('../hl.js'), A = await H.asset('xyz:TSLA');
+    line(A.asset === 110001, 'live HIP-3 asset id xyz:TSLA', String(A.asset));
+    await import('../both.js'); line(true, 'both.js loads');
+  } catch (e) { line(false, 'error', String(e && e.stack || e)); }
+  document.title = res.every(Boolean) ? 'PASS' : 'FAIL';
+  out.insertAdjacentHTML('beforeend', `\n${res.filter(Boolean).length}/${res.length} passed`);
+</script>
+</body>
+</html>

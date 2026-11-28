@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="px:brand" content="__BRAND__"><meta name="px:x" content="__X_HANDLE__">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>__BRAND__</title>
+<meta name="description" content="">
+<meta name="theme-color" content="#060607">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/strings.json" as="fetch" crossorigin>
+<link rel="preload" href="/iconset.js" as="script">
+<link rel="preload" href="/core.js" as="script">
+<link rel="preload" href="/scene.js" as="script">
+<link rel="preload" href="/wallet.js" as="script">
+<link rel="preload" href="/token.js" as="script">
+<link rel="expect" href="#pe" blocking="render">
+<link rel="stylesheet" href="/base.css">
+<link rel="stylesheet" href="/pages.css">
+<script src="/fonts.js"></script>
+<script src="/strings.js"></script>
+<script src="/early.js"></script>
+</head>
+<body data-page="token">
+<a class="skip t-ui" href="#main" data-s="a11y.skip">Skip to content</a>
+<header class="pbar"></header>
+<main id="main" tabindex="-1">
+<section class="stage phead" data-stage>
+  <div class="lyr lyr--sea" data-depth=".12"><i></i></div><div class="lyr lyr--crest" data-depth=".28"><i></i></div><div class="light"></div><div class="scan"></div><div class="fade"></div><div class="sweep"></div>
+  <div class="wrap"><div class="g"><div class="stack gap-24" style="--cd:1/9">
+    <span class="row gap-12" data-ctx="card" id="tkKick"><span class="coin coin--card" data-ticker-icon><img src="/icons/HYDUO.svg" alt="" width="64" height="64" decoding="async"></span><span class="t-label" data-s="token.kicker">The Hyduo token · $HYDUO</span></span>
+    <h1 class="t-h1" data-s="token.title">What $HYDUO gets you.</h1>
+    <p class="t-lead measure" data-s="token.sub">Holders see each gap the moment it opens and get it in Telegram. Whales open both legs right from Hyduo.</p>
+  </div></div></div>
+</section>
+<div class="wrap pg"><div class="g pg__g">
+  <div class="stack gap-32 tok-main" style="--cd:1/13">
+    <div class="banner banner--acc" id="open"><span class="t-body" id="openT" data-s="token.open">Everything is open until $HYDUO launches. After that, real‑time gaps and Telegram are for holders.</span></div>
+    <section class="panelp stack gap-24"><div class="tbox"><table class="tbl tbl--ink2 tbl--fixed ttbl" data-table id="tt"></table></div><div class="tcards" id="tcards"></div></section>
+  </div>
+  <div class="stack gap-32" style="--cd:1/8">
+    <section class="panelp stack gap-16"><h2 class="t-h3" data-s="token.how.title">How your tier is counted</h2><p class="t-body c-2" data-s="token.how.body">Every minute we read the $HYDUO in your sign-in wallet on Elysium and value it at its 7‑day average price, so one sharp candle doesn't move your tier.</p><a class="t-ui lnk" href="/faq" style="align-self:flex-start"><span data-s="token.how.paused">Full rules in the FAQ</span><span class="ar" aria-hidden="true">→</span></a></section>
+    <section class="panelp wh" id="where"></section>
+  </div>
+  <aside class="stack gap-32 pg__rail tok-rail" style="--cd:8/13">
+    <section class="panelp stack gap-16" id="caP"><h2 class="t-h3" data-s="token.ca.title">Contract address</h2><div id="ca"></div><p class="t-small" id="caN">&nbsp;</p><div id="tkCta"></div></section>
+    <section class="panelp stack gap-16"><h2 class="t-h3" data-s="token.your.title">Your tier</h2><div id="your" class="stack gap-16"><span class="sk" data-skeleton></span></div></section>
+  </aside>
+</div></div>
+</main>
+<footer class="foot"></footer>
+<script src="/iconset.js"></script>
+<script src="/core.js"></script>
+<script src="/scene.js"></script>
+<script src="/wallet.js"></script>
+<script src="/token.js"></script>
+<span id="pe" hidden></span>
+</body>
+</html>

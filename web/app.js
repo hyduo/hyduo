@@ -1,0 +1,1257 @@
+/* Hyduo app (/app, /app/<view>) — top bar with ⌘K, side menu (≥1024) or bottom tab bar (≤1023), main column, rail (ticket, Moving now,
+ * activity, exchanges). Public data works signed out (/api/state, /api/alerts); signed-in routes go through PXW.call (Privy token).
+ * The data, gating, auto-close, presets and Telegram logic is the proven layer carried over as is; every view is drawn on the ab-premium
+ * system. One click: trade.js → /oneclick/both.js. */
+(() => {
+  'use strict';
+  const { $, $$, S, esc, pct, usd, money, hrs, coin, dex, legs, label, venue, VN, api, poll, ic, pairUrl, tradeUrl, store, tag, steady, dot } = PX;
+  const W = PXW;
+  const VIEWS = ['alerts', 'positions', 'presets', 'telegram', 'settings', 'pairs'];
+  const CLASSES = [['crypto', 'app.presets.coins.crypto', 'Crypto'], ['stock', 'app.presets.coins.stocks', 'Stocks'], ['commodity', 'app.presets.coins.commodities', 'Commodities'], ['fx', 'app.presets.coins.fx', 'Indices & FX']];
+
+  let view = viewFromPath();
+  let WS = W.state();
+  let ST = null, AL = null, alertsSrc = 'public', wantSrc = 'me', topId = null;
+  let ME = null, PRESETS = null, POS = null, TGS = null, sel = null, ED = null;
+  let POS_ERR = null, POS_AT = 0, AL_AT = 0, skT = null, meTry = 0;
+  let poShown = 50;
+  let pairsCls = 'all', pairsQ = '', pairsLiquid = true, pairsAll = false, pairSel = null;
+  const params = new URLSearchParams(location.search);
+  const narrow = () => innerWidth < 768;
+  const roomy = () => ($('#main') ? $('#main').clientWidth : innerWidth) >= 760;
+  const desk = () => innerWidth >= 1024;
+
+  if (/^\/app\/how\/?$/.test(location.pathname)) location.replace('/#how');
+  function viewFromPath() { const m = location.pathname.match(/^\/app\/?([a-z]*)/); const v = m && m[1]; return VIEWS.includes(v) ? v : 'alerts'; }
+  const signedIn = () => WS.status === 'in';
+  const main = () => (PRESETS && PRESETS.find((p) => p.main)) || (PRESETS && PRESETS[0]) || null;
+  const size = () => { const m = signedIn() && main(); return m && m.size_usd > 0 ? m.size_usd : PX.PUB; };
+  const perH = (net, sz = size()) => (net == null ? null : (net / 100) * sz);
+  const gate = () => (ME && ME.gate) || PX.token().gate || (ST && ST.token && ST.token.gate) || 'open';
+  const tier = () => (ME && ME.tier) || 'free';
+  const byKey = () => (ST ? Object.fromEntries(ST.pairs.map((p) => [p.key, p])) : {});
+  const hb = (t) => PX.hbIn(t);
+  const sizeTxt = () => money(size());
+  const sizeSet = () => signedIn() && !!(PRESETS && PRESETS.length && PRESETS.some((p) => p.saved || (+p.size_usd && (+p.size_usd !== 1000 || p.name !== 'Main' || +p.leverage !== 2))));
+  const steadyTxt = PX.steadyTxt;
+  const nb = (t) => String(t).replace(/(\d)\s(h|s|min|%)(?=\b|$|\s)/g, '$1 $2').replace(/\s(ago|gap)\b/g, ' $1').replace(/(\d%?)\s\/\s(h)\b/g, '$1 / $2');
+  const put = (el, html) => { if (el && el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; } };
+  const TH = (cols) => `<colgroup>${cols.map((c) => `<col${c.w ? ` class="${c.w}"` : ''}>`).join('')}</colgroup><thead><tr>${cols.map((c) => `<th data-col="${c.k}" data-align="${c.a || 'start'}"${c.x ? ' ' + c.x : ''}>${c.t || ''}</th>`).join('')}</tr></thead>`;
+  const skRows = (cols, n = 5) => Array.from({ length: n }, () => `<tr>${cols.map((c) => `<td data-col="${c.k}"${c.a === 'end' ? ' class="r"' : ''}>${c.k === 'm' ? '<span class="mkt"><span class="sk sk--coin" data-skeleton></span><span class="sk" data-skeleton style="width:96px"></span></span>' : '<span class="sk" data-skeleton></span>'}</td>`).join('')}</tr>`).join('');
+
+  // signed in already: the account and its presets are asked for with the first data, so the first painted frame carries them (no shift)
+  let ME0 = W.state().status === 'in' ? { me: W.call('/api/me'), pr: W.call('/api/me/presets') } : null;
+  let POS0 = ME0 && /^\/app\/positions\/?$/.test(location.pathname) ? W.call('/api/me/positions') : null;
+  if (ME0) { ME0.me.catch(() => {}); ME0.pr.catch(() => {}); } if (POS0) POS0.catch(() => {});
+  let CFG = { features: {} };
+  const CFG0 = PX.config().then((c) => { CFG = c || CFG; }).catch(() => {});
+  PX.boot(Promise.all([CFG0, PX.prefetch('/api/state'), W.state().status === 'in' ? null : PX.prefetch('/api/alerts'), ME0 ? Promise.allSettled([ME0.me, ME0.pr, POS0]) : null]).then(() => {}), true).then(start);
+
+  function start() {
+    PX.config().then((c) => { CFG = c || CFG; if (view === 'settings') fillSettings(); if (view === 'telegram') fillTelegram(); }).catch(() => {});
+    PXT.init({ get tier() { return tier(); }, get gate() { return gate(); }, preset: () => PX.ticketPreset(main() || { size_usd: PX.PUB, leverage: 2 }),
+      oneclick: () => !!(CFG.features && CFG.features.oneclick), onDone: () => { loadPositions(); } });
+    W.on((s) => {
+      const was = WS.status, wasAddr = WS.address; WS = s;
+      if ((was === 'in' && s.status !== 'in') || (wasAddr && s.address && wasAddr !== s.address)) PXT.signOut();
+      renderAtop(); renderSide(); banners();
+      if (s.status === 'in' && was !== 'in') { loadMe(); if (ss.get(autoKey()) === '1') setTimeout(() => autoSet(true), 3000); }
+      if (s.status !== 'in' && was === 'in') { ME = PRESETS = POS = TGS = null; alertsSrc = 'public'; sel = ED = null; autoSet(false); renderView(); }
+      if (s.status === 'unconfigured' && was !== 'unconfigured') toast(S('app.signin.unconfigured', "Sign-in isn't set up yet."));
+    });
+    $('#side').setAttribute('aria-label', S('a11y.nav.sidebar', 'App menu'));
+    $('#rail').setAttribute('aria-label', S('a11y.detail', 'Gap details'));
+    renderAll();
+    cmdkInit();
+    if (params.has('cmdk')) setTimeout(() => cmdkOpen(params.get('cmdk') || ''), 600);
+    if (signedIn()) { loadMe(); if (ss.get(autoKey()) === '1') setTimeout(() => autoSet(true), 3000); }
+    PX.countdown('.cd');
+    poll(loadState, 30e3);
+    poll(loadAlerts, 15e3);
+    poll(() => (signedIn() && (view === 'alerts' || view === 'positions') ? loadPositions() : null), 60e3);
+    addEventListener('popstate', () => { view = viewFromPath(); renderAll(); setTitle(); });
+    const lay = () => [narrow(), roomy(), desk(), innerWidth >= 1440].join(); let wasN = lay(), rzF = 0; addEventListener('resize', () => { cancelAnimationFrame(rzF); rzF = requestAnimationFrame(() => { if (lay() !== wasN) { wasN = lay(); renderAtop(); renderTabbar(); renderView(); } }); }, { passive: true });
+    addEventListener('px:strings', () => { renderAll(); setTitle(); });
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest('a[data-view]');
+      if (a && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); go(a.dataset.view); }
+      const si = e.target.closest('[data-signin]'); if (si) { e.preventDefault(); signIn(); }
+    });
+  }
+  function setTitle() {
+    const t = view === 'alerts' ? S('meta.app.title', 'Live gaps · {brand}') : view === 'pairs' ? S('meta.pairs.title', 'All markets · {brand}')
+      : S('meta.app.' + view + '.title', S(...TITLES[view]) + ' · ' + PX.brand());
+    if (t && document.title !== t) document.title = t;
+  }
+  function go(v) {
+    if (v === view) return;
+    view = v; history.pushState(null, '', v === 'alerts' ? '/app' : '/app/' + v);
+    renderAll(); setTitle(); scrollTo(0, 0);
+    if (v === 'positions' && signedIn()) loadPositions();
+    if (v === 'telegram' && signedIn()) loadTg();
+  }
+  function renderAll() { renderAtop(); renderSide(); renderTabbar(); renderView(); }
+  async function signIn() { try { await W.signIn(); } catch { /* status says why */ } }
+
+  // ---- data ---------------------------------------------------------------------------------------------------------------------------
+  let ST_DOWN = false;
+  async function loadState() {
+    try { ST = await PX.fresh('/api/state'); fetchedAt = Date.now() / 1000; WARM = false; ST_DOWN = false; } catch (e) {
+      WARM = !!(e && e.body && e.body.warming); ST = null; ST_DOWN = !WARM; renderTop(); banners();
+      if (view === 'pairs') fillPairs();
+      setTimeout(loadState, 10e3); return;
+    }
+    renderTop(); renderSide(); banners();
+    if (view === 'pairs') fillPairs();
+    fillAlerts(false);
+    if (ED && !signedIn() && !ED._touched && view === 'presets') { ED = defaultPreset(); fillPresets(); }
+    if (params.get('pair') && params.get('close') !== '1' && !openedFromLink) openFromLink();
+  }
+  let alP = null;
+  function loadAlerts() { if (alP) return alP; alP = loadAlerts0().finally(() => { alP = null; }); return alP; }
+  async function loadAlerts0() {
+    let list = null;
+    if (signedIn() && wantSrc === 'me') { try { list = await W.call('/api/me/alerts'); alertsSrc = 'me'; } catch { list = null; } }
+    if (!list) { try { list = await PX.fresh('/api/alerts'); alertsSrc = 'public'; } catch (e) { if (e && e.body && e.body.warming) WARM = true; if (!AL) offlineAlerts(); return; } }
+    if (!Array.isArray(list)) list = (list && (list.alerts || list.items)) || [];
+    const newest = list.length ? Math.max(...list.map((a) => a.id || 0)) : null;
+    const fresh = topId != null && newest != null && newest > topId;
+    AL = list; topId = newest; AL_AT = Date.now() / 1000;
+    fillAlerts(fresh);
+    if (view === 'telegram' && $('#tgp .tgprev .sk')) fillTelegram();
+    renderSide();
+    if (fresh) { const nw = list.find((a) => a.id === newest); if (nw) { PX.say(S('a11y.alert_new', 'New gap on {sym}', { sym: PX.labelText(nw) })); if (alertsSrc === 'me') toast(S('app.alerts.new', 'New gap · {sym}', { sym: PX.labelText(nw) })); } }
+    if (params.get('pair') && params.get('close') !== '1' && !openedFromLink) openFromLink();
+  }
+  async function loadMe() {
+    const pre = ME0; ME0 = null;
+    try {
+      ME = await (pre ? pre.me : W.call('/api/me')); meTry = 0;
+      if (ME && ME.address && WS.address && String(ME.address).toLowerCase() !== String(WS.address).toLowerCase()) toast(S('app.errors.address_mismatch', 'Signed in as {server}, but your wallet shows {wallet}.', { server: W.short(ME.address), wallet: W.short(WS.address) }));
+    } catch (e) {
+      ME = null;
+      if (e.status === 503 || e.status === 502 || e.status == null) { const d = Math.min(60, 5 * 2 ** meTry++); setTimeout(() => { if (signedIn()) loadMe(); }, d * 1000); }
+      if (e.status === 401) {
+        if (W.dev) toast(S('app.errors.dev_session', "This server doesn't accept the test sign-in."));
+        else { toast(S('app.errors.session', 'You were signed out. Sign in again to carry on.')); W.signOut().catch(() => {}); }
+      }
+    }
+    try { const p = await (pre ? pre.pr : W.call('/api/me/presets')); PRESETS = Array.isArray(p) ? p : (p && p.presets) || []; } catch { PRESETS = []; }
+    sel = main() ? main().id : null; ED = null;
+    renderAll(); if (alertsSrc !== 'me') loadAlerts(); if (!(posP || (POS_ADDR === WS.address && Date.now() - POS_T < 15e3))) loadPositions(); loadTg();
+  }
+  let posP = null, POS_ADDR = null, POS_T = 0;
+  function loadPositions() { if (posP) return posP; posP = loadPositions0().finally(() => { posP = null; }); return posP; }
+  async function loadPositions0() {
+    if (!signedIn()) return;
+    POS_ADDR = WS.address; POS_T = Date.now();
+    try {
+      const pre = POS0; POS0 = null;
+      const r = await (pre || W.call('/api/me/positions')); POS = Array.isArray(r) ? r : (r && r.positions) || [];
+      const bad = (r && Array.isArray(r.errors) ? r.errors : []).map((x) => (typeof x === 'string' ? x : x && (x.venue || x.name)) || '').filter(Boolean);
+      POS_AT = (r && +r.at) || Date.now() / 1000;
+      POS_ERR = bad.length ? { venues: bad } : null;
+    } catch (e) {
+      if (e && e.status === 429) { const ra = Math.max(5, +(e.body && e.body.retry_after) || 30); setTimeout(() => { if (signedIn()) loadPositions(); }, ra * 1000); if (!POS) POS_ERR = { venues: [], busy: true }; fillPositions(); return; }
+      if (e && e.status === 503) { setTimeout(() => { if (signedIn()) loadPositions(); }, 15e3); }
+      if (e && (e.status === 404 || e.status === 501)) { POS = POS || []; POS_ERR = null; }
+      else POS_ERR = { venues: [] };
+    }
+    fillPositions(); fillStrips(); renderSide();
+    closeFromLink();
+  }
+  let closedFromLink = false;
+  function closeFromLink() {
+    if (closedFromLink || params.get('close') !== '1' || !params.get('pair') || !POS) return;
+    closedFromLink = true;
+    const pos = POS.find((x) => x.key === params.get('pair') && hedged(x)) || POS.find((x) => x.key === params.get('pair'));
+    if (pos) closeBoth(pos); else banner('link', 'acc', S('app.positions.none_for_link', 'No open position on this market in your accounts.'));
+  }
+  async function loadTg() {
+    if (!signedIn()) return;
+    try { TGS = await W.call('/api/me/telegram'); } catch { TGS = ME && ME.telegram ? ME.telegram : null; }
+    fillTelegram(); fillStrips();
+  }
+
+  // ---- top bar, side menu, tab bar ----------------------------------------------------------------------------------------------------
+  const hedged = (p) => p.paired !== false && p.legs !== 1 && p.hl && p.lt;
+  const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  const keyHint = () => (isMac ? S('app2.nav.search_key', '⌘K') : S('app2.nav.search_key', '⌘K').replace('⌘', 'Ctrl '));
+  // the tier chip: one in the top bar (short form «All open» below 1024) and one block in Settings — nowhere else
+  const tierChip = (short, inBar) => { const g = gate() === 'open'; const t = g ? (short ? S('app.tier.chip.prelaunch_short', 'All open') : S('app.tier.chip.prelaunch', 'All open until launch')) : S('app.tier.chip.' + tier(), PX.TIER_NAME[tier()]);
+    const aria = esc(S('app.tier.chip.aria', 'Your tier: {tier}. Open the token page.', { tier: g ? S('app.tier.chip.prelaunch', 'All open until launch') : t })), cls = 'tier ' + (g ? 'tier--open' : 'tier--' + tier());
+    return inBar ? `<a class="${cls} tier--bar" data-btn="tier" href="/token" aria-label="${aria}" data-req="tier">${esc(t)}</a>` : `<a class="tierl" href="/token" aria-label="${aria}"><span class="${cls}">${esc(t)}</span></a>`; };
+  function renderAtop() {
+    const wallet = innerWidth < 768 ? '' : WS.status === 'in' ? `<a class="wchip t-num" data-btn="wallet" href="/app/settings" data-view="settings" aria-label="${esc(S('a11y.account', 'Your account and wallet') + ' · ' + W.short(WS.address))}">${W.short(WS.address)}</a>`
+      : WS.status === 'unconfigured' ? '' : `<button class="btn btn--primary" type="button" data-btn="primary" data-signin ${WS.status === 'loading' ? 'disabled' : ''}>${esc(WS.status === 'loading' ? S('app.signin.waiting', 'Waiting for your wallet…') : S('app.signin.button', 'Sign in'))}</button>`;
+    put($('#atop'), `<div class="wrap"><div class="g atop__in">
+      <div class="atop__brand">${PX.brandLink('/')}</div>
+      ${desk() ? `<div class="atop__q"><button class="qbtn" type="button" data-btn="search" data-cmdk aria-haspopup="dialog">${ic('search')}<span>${esc(innerWidth >= 1440 ? S('app2.cmdk.placeholder', 'Search markets, gaps and pages') : S('app2.nav.search', 'Search markets'))}</span><span class="kbd">${esc(keyHint())}</span></button></div>` : ''}
+      <div class="atop__r">${desk() ? `<span class="atop__cd"><span class="t-small">${esc(S('landing2.stats.next', 'next funding'))}</span><span class="t-nums cd">${PX.mmss(PX.toFunding() % 3600)}</span></span>` : ''}${tierChip(innerWidth < 1440, true)}
+        ${desk() ? '' : `<button class="btn btn--icon" type="button" data-btn="icon" data-cmdk aria-haspopup="dialog" aria-label="${esc(S('app2.nav.search', 'Search markets'))}">${ic('search')}</button>`}${wallet}</div></div></div>`);
+  }
+  function item(v, id, fb, n, also) {
+    const href = v === 'how' ? '/#how' : v === 'token' ? '/token' : v === 'faq' ? '/faq' : v === 'alerts' ? '/app' : '/app/' + v, on = view === v || (also && also.includes(view));
+    const nm = S(id, fb) + (n != null ? ', ' + n : '');
+    return `<a class="sitem t-ui" href="${href}"${VIEWS.includes(v) ? ` data-view="${v}"` : ''}${on ? ' aria-current="page"' : ''} aria-label="${esc(nm)}"><span class="lidot">${on ? dot('acc') : ''}</span><span class="lbl">${esc(S(id, fb))}</span>${n != null ? `<span class="t-nums">${n}</span>` : ''}</a>`;
+  }
+  function renderSide() {
+    const open = AL ? AL.filter((a) => a.ended_at == null).length : null;
+    const pairsN = ST && ST.counts && ST.counts.pairs > 0 ? ST.counts.pairs : null;
+    const posN = POS && POS.filter(hedged).length ? POS.filter(hedged).length : null;
+    put($('#side'), `<div class="sgrp"><span class="t-label">${esc(S('app2.nav.group.live', 'Live'))}</span>${item('alerts', 'app2.nav.alerts', 'Live gaps', open)}${item('pairs', 'app2.nav.pairs', 'All markets', pairsN)}</div>
+      <div class="sgrp"><span class="t-label">${esc(S('app2.nav.group.mine', 'Yours'))}</span>${item('positions', 'app2.nav.positions', 'Positions', posN)}${item('presets', 'app.nav.presets', 'Presets')}${item('telegram', 'app.nav.telegram', 'Telegram')}${item('settings', 'app2.nav.settings', 'Settings')}</div>
+      <div class="sgrp"><span class="t-label">${esc(S('app2.nav.group.help', 'Help'))}</span>${item('how', 'app2.nav.how', 'How it works')}${item('token', 'nav.token', 'Token')}${item('faq', 'nav.faq', 'FAQ')}</div>
+      ${tierCard()}`);
+  }
+  // the tier card under the menu: before launch the words only (the chip itself lives in the top bar); after launch tier, value, progress
+  function tierCard() {
+    const g = gate(), tr = tier();
+    const btn = `<a class="t-ui lnk" href="/token">${esc(S('app.tier.card.cta', 'See tiers'))}<span class="ar" aria-hidden="true">→</span></a>`;
+    if (g === 'open') return '';
+    const val = ME && ME.value_usd != null ? usd(ME.value_usd) : '$0';
+    const tu = (ST && ST.token && ST.token.tiers_usd) || { holder: 50, whale: 200 };
+    const have = ME && ME.value_usd != null ? ME.value_usd : 0;
+    // the next tier: from /api/me when signed in; signed out (or no «next» in the answer) it follows from the tier itself — only a
+    // Whale is on the top tier (a signed-out Free reader never sees «top tier» and a full bar)
+    const up = tr === 'whale' ? null : tr === 'holder' ? 'whale' : 'holder';
+    const nx = ME && ME.next && ME.next.need_usd != null ? ME.next : up ? { tier: up, need_usd: Math.max(0, (tu[up] || 0) - have) } : null;
+    const goal = nx ? tu[nx.tier] || 0 : 0;
+    const w = nx ? (goal ? Math.max(0, Math.min(1, have / goal)) : 0) : 1;
+    return `<div class="tcard" data-ctx="card"><div class="tcard__h">${PX.tokenIcon('card')}<span class="t-label">${esc(S('app.tier.label', 'Tier · by $HYDUO held'))}</span></div>${PX.chipFor(tr)}<span class="t-small">${esc(S('app.tier.value', '{value} held at the 7-day average', { value: val }))}</span>
+      <span class="pbarx" data-chart role="img" aria-label="${esc(nx ? S('app.tier.to_next', '{need} to {tier}', { need: usd(nx.need_usd), tier: PX.TIER_NAME[nx.tier] || '' }) : S('app.tier.top', "You're on the top tier."))}"><i style="transform:scaleX(${w.toFixed(3)})"></i></span>
+      <span class="t-small">${esc(nx ? S('app.tier.to_next', '{need} to {tier} →', { need: usd(nx.need_usd), tier: PX.TIER_NAME[nx.tier] || '' }) : S('app.tier.top', "You're on the top tier."))}</span>${btn}</div>`;
+  }
+  // phone / tablet: the tab bar is fixed to the bottom (64 + the safe area); the page keeps that room free at its end
+  const TB = document.getElementById('tabbar');
+  function renderTabbar() {
+    if (desk()) { if (TB.isConnected) TB.remove(); return; }
+    if (!TB.isConnected) document.querySelector('.ashell').before(TB);
+    $('#tabbar').setAttribute('aria-label', S('a11y.nav.tabbar', 'App sections'));
+    const t = (v, k, id, fb) => `<a class="titem" data-btn="tabbar" href="${v === 'alerts' ? '/app' : '/app/' + v}" data-view="${v}"${view === v ? ' aria-current="page"' : ''}>${ic(k)}<span class="t-small">${esc(S(id, fb))}</span></a>`;
+    const moreOn = ['telegram', 'settings'].includes(view);
+    put($('#tabbar'), '<div class="tabbar__in">' + t('alerts', 'alerts', 'app.tabbar.alerts', 'Gaps') + t('pairs', 'pairs', 'app.tabbar.pairs', 'Markets') + t('positions', 'pos', 'app.tabbar.positions', 'Positions')
+      + t('presets', 'presets', 'app.tabbar.presets', 'Presets') + `<button class="titem" type="button" data-btn="tabbar" data-more aria-haspopup="dialog"${moreOn ? ' aria-current="page"' : ''}>${ic('more')}<span class="t-small">${esc(S('nav.menu', 'Menu'))}</span></button></div>`);
+    const mb = $('[data-more]', $('#tabbar')); if (mb && !mb.dataset.b) { mb.dataset.b = 1; mb.addEventListener('click', moreSheet); }
+  }
+  function moreSheet() {
+    const l = (href, id, fb, v) => `<a class="sitem t-h3" href="${href}"${v ? ` data-view="${v}"` : ''}>${esc(S(id, fb))}</a>`;
+    const acct = WS.status === 'in' ? `<span class="wchip t-num">${esc(W.short(WS.address))}</span>` : WS.status === 'unconfigured' ? '' : `<button class="btn btn--primary btn--block" type="button" data-btn="primary" data-signin>${esc(S('app.signin.button', 'Sign in'))}</button>`;
+    PXT.show(`<h2 class="t-h3">${esc(S('nav.menu', 'Menu'))}</h2>`, `<nav class="stack">${l('/app/telegram', 'app.nav.telegram', 'Telegram', 'telegram')}${l('/app/settings', 'app2.nav.settings', 'Settings', 'settings')}${l('/token', 'nav.token', 'Token')}${l('/faq', 'nav.faq', 'FAQ')}${l('/#how', 'app2.nav.how', 'How it works')}</nav>${acct}`);
+    $$('#dlg a[data-view],#dlg [data-signin]').forEach((a) => a.addEventListener('click', () => $('#dlg').close()));
+  }
+
+  // ---- page head: title, the meta line, «Read live · N s ago» ------------------------------------------------------------------------
+  const TITLES = { alerts: ['app2.top.title', 'Live gaps'], positions: ['app.positions.title', 'Positions'], presets: ['app.presets.title', 'Presets'], telegram: ['app.telegram.title', 'Telegram'], settings: ['app.settings.title', 'Settings'], pairs: ['pairs.title', 'All markets'] };
+  let fetchedAt = 0, lastPairs = 0, WARM = false;
+  function renderTop() {
+    const tt = S(...TITLES[view]); if ($('#title').textContent !== tt) $('#title').textContent = tt;
+    let line = '';
+    if (view === 'alerts') {
+      const c = (ST && ST.counts) || {}, n = AL ? AL.filter((a) => a.ended_at == null).length : (c.open ?? '—');
+      if (ST && c.pairs > 0 && ST.data_ok !== false) lastPairs = c.pairs; else if (ST && ST.last_good && ST.last_good.pairs > 0) lastPairs = ST.last_good.pairs;
+      line = ST ? S('app2.top.sub', '{open} gaps open · {alerts_24h} alerts in 24 h · {pairs} markets', { open: n, alerts_24h: c.alerts_24h ?? '—', pairs: c.pairs > 0 && ST.data_ok !== false ? c.pairs : lastPairs || '—' }) : WARM ? PX.startingTxt() : ' ';
+    } else if (view === 'pairs') line = S('pairs.sub', '');
+    else {
+      const m = signedIn() ? main() : null;
+      line = m ? S('app.top.sub', '{preset} preset · {size} a leg', { preset: m.name || S('app.presets.default_name', 'My preset'), size: sizeTxt() })
+        : S('app.top.sub_signed_out', 'Public alerts · {size} a leg', { size: money(PX.PUB) });
+    }
+    // the line keeps its room while the counts are still on the way (an empty line would move the page when they land)
+    if (!line.trim()) line = '\u00a0';
+    if ($('#sub').textContent !== line) $('#sub').textContent = line;
+    freshPill();
+  }
+  function freshPill() {
+    const v = ST && ST.venues;
+    if (!v) { put($('#vs'), ST_DOWN ? `<span class="t-small c-warn">${esc(S('state.error.hero_badge', 'Live data paused · retrying'))}</span>` : ''); return; }
+    const base = Math.max(+(v.hl && v.hl.age_s) || 0, +(v.lt && v.lt.age_s) || 0), age = Math.max(PX.vAge(v.hl, fetchedAt) || 0, PX.vAge(v.lt, fetchedAt) || 0);
+    const down = ['hl', 'lt'].filter((k) => !v[k] || v[k].stale || PX.venueState(v[k], PX.vAge(v[k], fetchedAt)) !== 'live');
+    const stall = PX.engineStall(ST, fetchedAt), part = PX.partialTxt(ST);
+    const ok = !down.length && !stall && !part;
+    // the hour's settle window is said here, in the line that always has its room (a banner landing with the data moved the page)
+    const settle = ok && ST.settle && ST.settle.active && (!ST.settle.until || +ST.settle.until > PX.nowS()) ? S('app.alerts.settle', 'Rates are resetting after the funding hour.') : '';
+    if (settle) { put($('#vs'), `<span class="t-small c-warn">${esc(settle)}</span>`); return; }
+    const t = stall ? stall : !down.length && part ? part : ok ? S('app2.top.fresh', 'Live · read {age_s} s ago', { age_s: age }) : down.length === 1 ? PX.venueDownTxt(down[0], v[down[0]], fetchedAt)
+      : S('app2.top.stale', 'Retrying · last read {time} UTC', { time: PX.clock(fetchedAt - base).replace(' UTC', '') });
+    // a warning is said in words and colour, without the live dot (it starts on the column like any text and may wrap)
+    put($('#vs'), ok ? `<span class="dotline t-small"><span class="lidot">${dot('')}</span><span>${esc(t)}</span></span>` : `<span class="t-small c-warn">${esc(t)}</span>`);
+  }
+  setInterval(() => { if (!ST) return; freshPill(); if (view === 'alerts' || view === 'pairs') fillExchanges(); }, 1000);
+
+  // ---- banners: sign in, settle window, a venue / our engine paused, starting up, the Free delay, Telegram deep links -------------------
+  const BAN = {};
+  function banner(k, kind, text, action) { if (text) BAN[k] = { kind, text, action }; else delete BAN[k]; drawBanners(); }
+  function banners() {
+    const so = !signedIn() && WS.status !== 'unconfigured' && (view === 'alerts' || view === 'pairs');
+    banner('signin', 'acc', so ? S('app.signin.title', 'Sign in with your wallet') : '', so ? { sub: S('app.signin.body', ''), btn: `<button class="btn btn--primary" type="button" data-btn="primary" data-signin ${WS.status === 'loading' ? 'disabled' : ''}>${esc(WS.status === 'loading' ? S('app.signin.waiting', 'Waiting for your wallet…') : S('app.signin.button', 'Sign in'))}</button>` } : null);
+    // settle window, engine stall and «starting up» live in the page-head lines (#vs, #sub), which keep their room: no banner lands late
+    banner('delay', 'warn', ST ? PX.delayNote(ST) : '');
+    banner('paused', 'warn', ME && ME.gate === 'on' && ST && ST.token && ST.token.price == null && PX.token().ca ? S('app.errors.price_paused', 'The $HYDUO price cannot be read right now, so tiers are paused.') : '');
+  }
+  function drawBanners() {
+    const html = Object.entries(BAN).map(([k, b]) => `<div class="banner${b.kind === 'dn' ? ' banner--dn' : b.kind === 'acc' ? ' banner--acc' : ''}" role="status" data-ban="${k}">${b.action
+      ? `<div class="stack gap-8"><span class="t-ui">${esc(b.text)}</span>${b.action.sub ? `<span class="t-small">${esc(b.action.sub)}</span>` : ''}</div>${b.action.btn || ''}` : `<span class="t-body">${esc(b.text)}</span>`}</div>`).join('');
+    put($('#banners'), html);
+    $('#banners').hidden = !html;
+  }
+
+  // ---- views ---------------------------------------------------------------------------------------------------------------------------
+  // the right rail (ticket, widest gaps, activity, exchanges) belongs to Live gaps and All markets only; the other views use the full width
+  const RAIL = { alerts: 1, pairs: 1 };
+  function renderView() {
+    $('#main').dataset.v = view;
+    const rail = !!RAIL[view];
+    $('.ashell__g').classList.toggle('norail', !rail); $('#rail').hidden = !rail;
+    document.body.classList.toggle('has-tb', rail && !desk());
+    renderTop();
+    const el = $('#view');
+    tbHide();
+    if (view === 'alerts') {
+      el.innerHTML = `<div class="strips" id="strips" hidden></div>${alertsBoard()}<section class="detail" id="detail" aria-label="${esc(S('a11y.detail', 'Gap details'))}"><div class="dbody"><span class="sk sk--fig" data-skeleton></span><span class="sk" data-skeleton></span><span class="sk" data-skeleton></span></div></section>`;
+      railFor('alerts');
+      fillStrips(); fillAlerts(false);
+      clearTimeout(skT); skT = setTimeout(() => { if (!AL && view === 'alerts') alertsDown(); }, 12e3);
+    } else if (view === 'positions') {
+      el.innerHTML = `<section class="auto" id="auto" hidden></section><div id="poWrap" class="stack gap-32"></div>`; $('#rail').innerHTML = ''; fillAuto(); fillPositions();
+    } else if (view === 'presets') {
+      el.innerHTML = `<section class="boardp" id="prCase"><div id="prBody"></div></section><section class="rblock"><div class="rblock__h"><h2 class="t-h3">${esc(S('app.presets.live_title', 'Open on this preset now'))}</h2><span class="t-small">${esc(S('app.presets.main_note', ''))}</span></div><div class="rbox rbox--4"><table class="tbl tbl--fixed" data-table data-live id="prLive"></table></div></section>`;
+      $('#rail').innerHTML = ''; fillPrLive(); fillPresets();
+    } else if (view === 'telegram') {
+      el.innerHTML = `<section class="panelx" id="tgp"></section>`; $('#rail').innerHTML = ''; fillTelegram();
+    } else if (view === 'settings') {
+      el.innerHTML = `<div class="stack gap-32" id="settings"></div>`; $('#rail').innerHTML = ''; fillSettings();
+    } else if (view === 'pairs') {
+      el.innerHTML = pairsHtml() + `<section class="detail" id="detail" hidden aria-label="${esc(S('a11y.detail', 'Gap details'))}"></section>`; railFor('pairs'); bindPairs(); fillPairs();
+    }
+    banners();
+  }
+  function railFor(v) {
+    const r = $('#rail');
+    r.innerHTML = `<div id="tkHost"></div>
+      ${v === 'alerts' ? `<section class="rblock"><div class="rblock__h"><h2 class="t-h3">${esc(S('app2.activity.title', 'Alert activity'))}</h2><span class="t-small">${esc(S('app2.activity.sub', ''))}</span></div><div class="rbox rbox--4"><table class="tbl tbl--fixed" data-table data-live id="actList" aria-label="${esc(S('app2.activity.title', 'Alert activity'))}"></table></div></section>` : ''}
+      <section class="rblock"><div class="rblock__h"><h2 class="t-h3">${esc(S('app2.venues.title', 'Exchanges'))}</h2><span class="t-small">${esc(S('app2.venues.sub', ''))}</span></div><div id="exList"></div></section>`;
+    PX.ticket($('#tkHost'), null, { preset: main(), tier: tier() });
+    fillCases(); fillActivity(); fillExchanges();
+  }
+
+  // «Get set up» (Live gaps only), the main preset line, the positions line — one panel of strips
+  function fillStrips() {
+    const el = $('#strips'); if (!el) return;
+    const rows = [];
+    if (signedIn() && !store.get('px.getset.hide', 0)) {
+      const sizeDone = sizeSet(), tgDone = !!(TGS && TGS.linked), ocDone = !!store.get('px.oc.ready.' + WS.address, 0);
+      if (!(sizeDone && tgDone && ocDone)) {
+        const nx = !sizeDone ? 'presets' : !tgDone ? 'telegram' : 'settings';
+        const st = (d, v, k, fb) => `<a class="gs__i t-ui${d ? ' done' : ''}${v === nx ? ' next' : ''}" href="/app/${v}" data-view="${v}"><span class="gs__ring">${d ? ic('check') : ''}</span><span>${esc(S(k, fb))}</span></a>`;
+        rows.push(`<div class="strip strip--gs"><div class="strip__h"><span class="t-label">${esc(S('app.getset.title', 'Get set up'))}</span><button class="btn btn--bare" type="button" data-btn="bare" data-gshide>${esc(S('app.getset.hide', 'Hide'))}</button></div><div class="gs">${st(sizeDone, 'presets', 'app.getset.size', 'Set your size')}${st(tgDone, 'telegram', 'app.getset.telegram', 'Get alerts in Telegram')}${st(ocDone, 'settings', 'app.getset.oneclick', 'Turn on one click')}</div></div>`);
+      }
+    }
+    const m = signedIn() ? main() : null;
+    if (m) {
+      const th = m.threshold || { kind: 'pct', value: 0.005 }, sz = +m.size_usd || PX.PUB, usdh = th.kind === 'usd' ? +th.value : (th.value / 100) * sz;
+      rows.push(`<div class="strip"><span class="grow t-body">${esc(S('app.presets.summary', '{name} · {size} a leg', { name: m.name || S('app.presets.default_name', 'My preset'), size: money(sz), lev: m.leverage || 2, usd_h: usd(usdh), payback_h: +m.max_payback_h || 12 }))}</span><a class="btn btn--row" data-btn="row" href="/app/presets" data-view="presets">${esc(S('app.presets.edit', 'Edit'))}</a></div>`);
+    }
+    const hp = POS ? POS.filter(hedged) : [];
+    if (signedIn() && hp.length) {
+      const total = hp.reduce((s, p) => s + result(p).total, 0);
+      rows.push(`<div class="strip"><span class="t-label">${esc(S('app.positions.title', 'Positions'))}</span><span class="grow t-body">${esc(S('app.positions.strip', '{n} open · result so far {usd} · next funding {countdown}', { n: hp.length, usd: (total > 0 ? '+' : '') + usd(total), countdown: PX.cdWords() }))}</span><a class="btn btn--row" data-btn="row" href="/app/positions" data-view="positions">${esc(S('app.positions.open_count', 'Open', { n: hp.length }))}</a></div>`);
+    }
+    put(el, rows.join('')); el.hidden = !rows.length;
+    const h = $('[data-gshide]', el); if (h && !h.dataset.b) { h.dataset.b = 1; h.addEventListener('click', () => { store.set('px.getset.hide', 1); fillStrips(); }); }
+  }
+
+  // ---- live alerts board: tabs (your main preset / public); open gaps ranked by $ / h (the pager counts open gaps only), the gaps that
+  // ended in the last 24 h are their own list (Open · Ended switch); a row opens the detail ------------------------------------------------
+  let selId = null, alWhich = 'open';
+  const P_PAGE = 10, O_PAGE = 6;
+  const AL_PAGE = () => (innerWidth >= 1440 ? 10 : 6);
+  const PG = { al: 0, p: 0, o: 0 };
+  const pagerHtml = (k) => `<span class="pager" id="pg-${k}"><button class="btn btn--icon" type="button" data-btn="icon" data-pg="${k}" data-d="-1" aria-label="${esc(S('a11y.pager.prev', 'Previous page'))}">${ic('left')}</button><span class="t-small" id="pgn-${k}">—</span><button class="btn btn--icon" type="button" data-btn="icon" data-pg="${k}" data-d="1" aria-label="${esc(S('a11y.pager.next', 'Next page'))}">${ic('right')}</button></span>`;
+  // one page of a list: clamps the page, writes «1–10 / 32», enables ‹ ›
+  function page(k, list, size) {
+    const n = list.length, pages = Math.max(1, Math.ceil(n / size)); PG[k] = Math.min(Math.max(0, PG[k]), pages - 1);
+    const a = PG[k] * size, b = Math.min(n, a + size);
+    const c = $('#pgn-' + k); if (c) { const id = k === 'p' ? 'app.pager.markets' : k === 'o' ? 'app.pager.positions' : alWhich === 'ended' ? 'app.pager.alerts' : 'app.pager.gaps'; const t = S(id, '{from}–{to} of {n}', { from: n ? a + 1 : 0, to: b, n }); if (c.textContent !== t) c.textContent = t; }
+    $$(`[data-pg="${k}"]`).forEach((x) => { x.disabled = +x.dataset.d < 0 ? PG[k] === 0 : PG[k] >= pages - 1; });
+    return list.slice(a, b);
+  }
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-pg]'); if (!b) return; PG[b.dataset.pg] += +b.dataset.d; ({ al: () => fillAlerts(false), p: fillPairs, o: fillPositions })[b.dataset.pg](); });
+  const sortHead = (t) => `${t}<span class="sorted" aria-hidden="true">↓</span><span class="sr">${esc(S('a11y.sort.gap', 'Sorted by gap per hour, widest first'))}</span>`;
+  const alCols = () => narrow()
+    ? [{ k: 'm', t: esc(S('app.alerts.col.market', 'Market')) }, { k: 'g', t: sortHead(esc(S('app.alerts.col.net', 'Gap / h'))), a: 'end', w: 'w-fig', x: 'aria-sort="descending"' }]
+    : [{ k: 'm', t: esc(S('app.alerts.col.market', 'Market')) }, { k: 'g', t: sortHead(esc(S('app.alerts.col.net', 'Gap / h'))), a: 'end', w: 'w-fig', x: 'aria-sort="descending"' }, { k: 'p', t: esc(S('app.alerts.col.payback', 'Fees covered')), a: 'end', w: 'w-pb' },
+      { k: 's', t: esc(S('app.alerts.col.steady', 'Same side')), w: 'w-st' }, ...(roomy() ? [{ k: 'a', t: `<span class="sr">${esc(S('app.alerts.open_both', 'Open both'))}</span>`, a: 'end', w: 'w-act' }] : [])];
+  function alertsBoard() {
+    return `<section class="boardp al" id="alBoard"><div class="boardp__h"><div class="tabs" role="tablist" id="alTabs"></div><span class="t-small" id="alUnit"></span></div>
+      <div class="board board--al" id="alBox" role="region" aria-label="${esc(S('app.alerts.table_title_public', 'Public alerts'))}"><table class="tbl tbl--fixed" data-table data-live id="alT" aria-label="${esc(S('app.alerts.table_title_public', 'Public alerts'))}">${TH(alCols())}<tbody id="alList">${skRows(alCols(), AL_PAGE())}</tbody></table></div>
+      <div class="boardp__f"><div class="seg" role="group" id="alWhich" aria-label="${esc(S('app.alerts.view.aria', 'Open or ended gaps'))}"></div><span class="row gap-16"><span id="alOlder"></span>${pagerHtml('al')}</span></div>
+      <p class="boardp__n t-small" id="alNote" hidden></p></section>`;
+  }
+  const alTabs = () => {
+    if (!signedIn()) return `<button class="tab" type="button" data-btn="tab" role="tab" aria-selected="true">${esc(S('app.alerts.table_title_public', 'Public alerts'))}</button>`;
+    const n = (AL || []).filter((a) => a.ended_at == null).length;
+    return `<button class="tab" type="button" data-btn="tab" role="tab" data-src="me" aria-selected="${wantSrc === 'me'}">${esc(S('app.alerts.table_title', 'Your main preset'))}${wantSrc === 'me' && AL ? ` <span class="t-nums">${n}</span>` : ''}</button><button class="tab" type="button" data-btn="tab" role="tab" data-src="public" aria-selected="${wantSrc === 'public'}">${esc(S('app.alerts.table_title_public', 'Public alerts'))}${wantSrc === 'public' && AL ? ` <span class="t-nums">${n}</span>` : ''}</button>`;
+  };
+  const openSorted = () => (AL || []).filter((a) => a.ended_at == null).sort((a, b) => (alertNet(b) ?? -1e9) - (alertNet(a) ?? -1e9) || b.fired_at - a.fired_at);
+  const endedSorted = () => (AL || []).filter((a) => a.ended_at != null && PX.nowS() - a.ended_at < 86400).sort((a, b) => b.ended_at - a.ended_at);
+  function fillAlerts(fresh) {
+    fillCases(); fillActivity(); fillExchanges(); fillPrLive();
+    const inn = $('#alList'); if (!inn) return;
+    put($('#alTabs'), alTabs());
+    $$('#alTabs [data-src]').forEach((b) => { if (b.dataset.b) return; b.dataset.b = 1; b.addEventListener('click', () => { if (wantSrc === b.dataset.src) return; wantSrc = b.dataset.src; AL = null; topId = null; put($('#alList'), skRows(alCols(), AL_PAGE())); fillAlerts(false); loadAlerts(); }); });
+    $('#alUnit').textContent = S('app.alerts.unit_note', 'Gap per hour, in $ on {size} a leg', { size: sizeTxt() }) + ' · ' + S('app.alerts.sort_note', 'Widest gap first');
+    if (!AL) return;
+    const open = openSorted(), ended = endedSorted();
+    if (alWhich === 'ended' && !ended.length) alWhich = 'open';
+    put($('#alWhich'), `<button type="button" data-btn="seg" aria-pressed="${alWhich === 'open'}" data-which="open">${esc(S('app.alerts.view.open', 'Open · {n}', { n: open.length }))}</button><button type="button" data-btn="seg" aria-pressed="${alWhich === 'ended'}" data-which="ended" ${ended.length ? '' : 'disabled'}>${esc(S('app.alerts.view.ended', 'Ended in 24 h · {n}', { n: ended.length }))}</button>`);
+    $$('#alWhich [data-which]').forEach((b) => { if (b.dataset.b) return; b.dataset.b = 1; b.addEventListener('click', () => { if (alWhich === b.dataset.which) return; alWhich = b.dataset.which; PG.al = 0; fillAlerts(false); }); });
+    const P = byKey(), cols = alCols();
+    if (selId == null || !AL.some((a) => a.id === selId)) selId = open[0] ? open[0].id : ended[0] ? ended[0].id : null;
+    const thead = $('#alT thead'); const hh = TH(cols).replace(/^<colgroup>.*?<\/colgroup>/, ''); if (thead && thead.dataset.h !== hh) { $('#alT').innerHTML = TH(cols) + '<tbody id="alList"></tbody>'; $('#alT thead').dataset.h = hh; }
+    const body = $('#alList');
+    const list = alWhich === 'ended' ? ended : open;
+    const all = page('al', list, AL_PAGE());
+    const html = all.length ? all.map((a) => alertRow(a, P[a.key], cols)).join('')
+      : `<tr><td data-col="m"><span class="t-small">${esc(alertsSrc === 'me' ? S('app.empty.alerts', 'No gap reaches your main preset right now.') : S('app.empty.alerts_public', 'No gap open right now.'))}</span></td>${cols.slice(1).map((c) => `<td data-col="${c.k}"></td>`).join('')}</tr>`;
+    put(body, html);
+    if (fresh && !PX.RM && body.firstElementChild && alWhich === 'open') body.firstElementChild.classList.add('is-new');
+    const older = alWhich === 'ended' && moreEnded() ? `<button class="btn btn--row" type="button" data-btn="row" data-older>${esc(S('app.alerts.older', 'Show older alerts'))}</button>` : '';
+    put($('#alOlder'), older); const ob = $('[data-older]'); if (ob && !ob.dataset.b) { ob.dataset.b = 1; ob.addEventListener('click', olderEnded); }
+    const note = alertNote(ST && ST.view === 'free'); const ne = $('#alNote'); if (ne.textContent !== note) ne.textContent = note; ne.hidden = !note;
+    $$('#alList tr[data-id]').forEach((r) => { if (r.dataset.b) return; r.dataset.b = 1; r.addEventListener('click', (e) => { if (e.target.closest('a,button')) return; selId = +r.dataset.id; markSel(); showDetail(false); }); });
+    $$('#alList [data-open]').forEach((b) => { if (b.dataset.b) return; b.dataset.b = 1; b.addEventListener('click', (e) => { e.stopPropagation(); openBoth(AL.find((a) => String(a.id) === b.dataset.open)); }); });
+    markSel();
+    showDetail(true);
+    renderTop();
+  }
+  const markSel = () => $$('#alList tr[data-id]').forEach((r) => r.setAttribute('aria-current', String(+r.dataset.id === selId)));
+  const moreEnded = () => { if (alertsSrc !== 'public' || !AL) return false; const en = AL.filter((a) => a.ended_at != null); if (en.length < 200 || olderDone) return false;
+    const last = en.slice().sort((a, b) => b.fired_at - a.fired_at || b.id - a.id).pop(); return !!last && PX.nowS() - last.ended_at < 86400; };
+  let olderDone = false;
+  async function olderEnded(e) {
+    const b = e && e.currentTarget; if (b) b.disabled = true;
+    const en = AL.filter((a) => a.ended_at != null).sort((a, b2) => b2.fired_at - a.fired_at || b2.id - a.id), last = en[en.length - 1];
+    try {
+      let pg = await api('/api/alerts?before=' + encodeURIComponent(last.fired_at) + '&before_id=' + encodeURIComponent(last.id) + '&limit=200');
+      if (!Array.isArray(pg)) pg = (pg && pg.alerts) || [];
+      const have = new Set(AL.map((a) => a.id)); const add = pg.filter((a) => !have.has(a.id));
+      if (!add.length || add.every((a) => PX.nowS() - (a.ended_at || 0) >= 86400)) olderDone = true;
+      AL = AL.concat(add); fillAlerts(false);
+    } catch { if (b) b.disabled = false; }
+  }
+  const alertNet = (a) => (a.ended_at == null ? (a.net_now ?? a.last_net ?? a.net) : a.net);
+  const alertUsd = (a) => perH(alertNet(a));
+  const hasGap = (net) => net != null && net > 0 && Math.abs(net) >= 0.00005;
+  const overLimit = (a) => { const m = signedIn() && main(); const pb = a.payback_h_now ?? a.payback_h; return !!(m && a.ended_at == null && pb != null && +m.max_payback_h > 0 && pb > +m.max_payback_h); };
+  // $ / h colour: open rows by the money (accent only above $0.00), ended rows muted unless they ended below zero
+  const usdCls = (a, v) => (a.ended_at == null ? PX.gc(v) : v != null && v < -0.005 ? 'c-dn' : 'c-2');
+  function alertRow(a, p, cols) {
+    const isOpen = a.ended_at == null, net = alertNet(a), usdh = alertUsd(a), pb = isOpen ? (a.payback_h_now ?? a.payback_h) : a.payback_h;
+    const nm = S('a11y.alert_row', '{label}: {usd_h} / h on {size} a leg. Show details', { label: PX.labelText(a), usd_h: usd(usdh), size: sizeTxt() });
+    const cell = {
+      m: `<td data-col="m"><span class="mkt">${coin(a)}<span class="nm"><span class="row gap-8"><span class="t-name${isOpen ? '' : ' c-2'}">${label(a)}</span>${PX.bk(a, ST && ST.pairs)}</span>${isOpen ? legs(a.long) : `<span class="t-small">${esc(S('app.alerts.ended', 'Ended · {reason}', { reason: PX.reasonTxt(a.end_reason) }))}</span>`}</span></span></td>`,
+      g: `<td data-col="g" class="r"><span class="fig"><span class="t-num ${usdCls(a, usdh)}">${esc(S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(usdh) }))}</span><span class="t-nums">${esc(nb(pct(net) + ' / h'))}</span>${a.delay_s ? `<span class="t-small">${esc(S('app.alerts.delayed', 'Holders saw this {min} min earlier', { min: Math.round(a.delay_s / 60) }))}</span>` : ''}</span></td>`,
+      p: `<td data-col="p" class="r"><span class="fig"><span class="t-num${isOpen ? '' : ' c-2'}">${hasGap(net) ? hrs(pb) : '—'}</span><span class="t-small ${overLimit(a) ? 'c-warn' : 'c-3'}">${overLimit(a) ? esc(S('app.alerts.above_limit', 'above your limit')) : ' '}</span></span></td>`,
+      s: `<td data-col="s"><span class="stcell">${steady(p && p.stab) || '<span class="t-nums">—</span>'}<span class="t-nums">${esc(steadyTxt(p && p.stab))}</span></span></td>`,
+      a: `<td data-col="a" class="r">${isOpen ? `<button class="btn btn--row" type="button" data-btn="row" data-open="${a.id}">${esc(S('app.alerts.open_both', 'Open both'))}</button>` : `<a class="btn btn--row" data-btn="row" href="${pairUrl(a.key)}">${esc(S('app.alerts.market_page', 'Market page'))}</a>`}</td>`,
+    };
+    return `<tr class="is-link${isOpen && a.stale ? ' is-stale' : ''}${isOpen ? '' : ' is-ended'}" data-id="${a.id}" tabindex="0" aria-current="${a.id === selId}" aria-label="${esc(nm)}">${cols.map((c) => cell[c.k]).join('')}</tr>`;
+  }
+
+  // ---- the detail of the selected alert / market: painting band, metrics, 24 settled hours, both exchanges, links --------------------
+  const PCACHE = {};
+  function pairData(key) {
+    const c = PCACHE[key]; if (c && Date.now() - c.t < 60e3) return c.p;
+    const p = api('/api/pair/' + encodeURIComponent(key)).then((d) => d).catch(() => null);
+    PCACHE[key] = { t: Date.now(), p }; return p;
+  }
+  function detailHtml(a, p, hours) {
+    const live = a.ended_at == null;
+    const fhl = a.f_hl != null ? (live ? (a.last_f_hl ?? a.f_hl) : a.f_hl) : p.hl && p.hl.f, flt = a.f_lt != null ? (live ? (a.last_f_lt ?? a.f_lt) : a.f_lt) : p.lt && p.lt.f;
+    const net = a.id != null ? alertNet(a) : p.net, gap = hasGap(net);
+    const long = a.long || p.long || 'hl', short = PX.other(long);
+    const fr = (v) => (v === 'hl' ? fhl : flt);
+    const youTxt = (v) => { const side = v === long ? 'long' : 'short', f = fr(v), g = f == null ? null : side === 'long' ? -f : f;
+      return g == null ? '' : g >= 0 ? S('app.alerts.detail.receive', 'you get {r}% / h', { r: Math.abs(g).toFixed(4) }) : S('app.alerts.detail.pay', 'you pay {r}% / h', { r: Math.abs(g).toFixed(4) }); };
+    const pb = a.id != null ? (live ? (a.payback_h_now ?? a.payback_h) : a.payback_h) : p.payback_h;
+    const metric = (lb, val, sub, cls = '') => `<div class="metric"><span class="t-small">${lb}</span><span class="t-numl ${cls}">${val}</span><span class="t-small">${sub || ' '}</span></div>`;
+    const m = { ...p, ...a, hl: { ...(p.hl || {}), name: (p.hl && p.hl.name) || a.hl_name }, lt: { ...(p.lt || {}), name: (p.lt && p.lt.name) || a.lt_sym || a.sym } };
+    const st = p.stab;
+    const sides = gap ? `<span class="dband__legs"><span class="legs__g">${tag('long')}${PX.vname(long, '24')}</span><span class="legs__g">${tag('short')}${PX.vname(short, '24')}</span></span>` : `<span class="t-small">${esc(S('pair.rates.none', 'No gap right now: both exchanges pay about the same.'))}</span>`;
+    return `<div class="dband"><span class="dband__paint"></span><div class="dband__in" data-ctx="hero">${coin(a, 'hero')}<div class="stack"><span class="dband__nm"><h2 class="t-h1">${label(a)}</h2>${PX.dex(a)}</span><span class="t-small">${esc(PX.CLSN(a.cls || p.cls))}</span></div></div>
+        <div class="dband__plate">${sides}</div></div>
+      <div class="dbody cq">
+        ${a.id != null ? tierLine(a) : ''}
+        <div class="mgrid"><div class="mpair" data-cols>
+          ${metric(`${venue('hl', 1)}<span>${esc(S('app.alerts.detail.hl', 'Hyperliquid 1h'))}</span>`, esc(pct(fhl)), esc(youTxt('hl')))}
+          ${metric(`${venue('lt', 1)}<span>${esc(S('app.alerts.detail.lt', 'Lighter 1h'))}</span>`, esc(pct(flt)), esc(youTxt('lt')))}</div><div class="mpair" data-cols>
+          ${metric(esc(S('app.alerts.detail.net', 'Gap per hour')), gap ? esc(S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(perH(net)) })) : '—', gap ? esc(nb(pct(net) + ' / h')) : '', gap ? (live ? PX.gc(perH(net)) : 'c-2') : 'c-3')}
+          ${metric(esc(S('app.alerts.col.payback', 'Fees covered')), gap ? hrs(pb) : '—', overLimit(a) ? esc(S('app.alerts.above_limit', 'above your limit')) : '')}</div>
+        </div>
+        <div class="mgrid"><div class="mpair" data-cols>
+          ${metric(esc(S('app.alerts.col.steady', 'Same side')), esc(steadyTxt(st)), '')}
+          ${metric(esc(a.id != null ? (live ? S('app.alerts.detail.fired', 'Opened {time}', { time: '' }).trim() : S('app.alerts.detail.ended_at', 'Ended {time}', { time: '' }).trim()) : S('pair.stats.next', 'Next funding')), a.id != null ? esc(PX.clock(live ? a.fired_at : a.ended_at)) : '<span class="cd">--:--</span>', a.id != null ? esc(S('app.alerts.detail.peak', 'Peak {net_pct_h}% / h', { net_pct_h: pct(a.peak_net ?? a.net).replace('%', '') })) : '')}
+          </div></div>
+        ${chartHtml(hours)}
+        ${statsHtml(p)}
+        <div class="dlinks"><a class="btn btn--secondary" data-btn="secondary" href="${tradeUrl('hl', m)}" target="_blank" rel="noopener">${venue('hl', 1)}<span>${esc(S('app.alerts.link.hl', 'See it on Hyperliquid'))}</span></a><a class="btn btn--secondary" data-btn="secondary" href="${tradeUrl('lt', m)}" target="_blank" rel="noopener">${venue('lt', 1)}<span>${esc(S('app.alerts.link.lt', 'See it on Lighter'))}</span></a><a class="btn btn--secondary" data-btn="secondary" href="${pairUrl(a.key)}">${esc(S('app.alerts.market_page', 'Market page'))}</a></div>
+      </div>`;
+  }
+  const chartHtml = (h) => PX.chartHtml(h);
+  const statsHtml = (p) => PX.statsHtml(p);
+  let detKey = null;
+  function showDetail(quiet) {
+    const a = AL && AL.find((x) => x.id === selId); if (!a) { if (view === 'alerts' && AL && $('#detail')) put($('#detail'), `<div class="dbody"><p class="t-body c-2">${esc(S('app.empty.alerts_public', ''))}</p></div>`); tbHide(); return; }
+    const p = byKey()[a.key] || {};
+    const cached = PCACHE[a.key] && PCACHE[a.key].d;
+    const drawDet = () => put($('#detail'), detailHtml(a, cached ? cached.pair || cached.last || p : p, cached ? cached.hours || [] : null));
+    if ((desk() || quiet) && !($('#dlg') && $('#dlg').open)) drawDet();
+    ticketFor(a, p);
+    tradebar(a, p);
+    if (!desk() && !quiet) { openSheet(a, p, cached ? cached.hours || [] : null); const dd = $('#dlg'); if (dd) dd.addEventListener('close', drawDet, { once: true }); }
+    if (detKey !== a.key || !cached) {
+      detKey = a.key;
+      pairData(a.key).then((d) => { if (!d) return; PCACHE[a.key].d = d; if (AL && AL.find((x) => x.id === selId) === a) { const html = detailHtml(a, d.pair || d.last || p, d.hours || []); if ($('#detail')) put($('#detail'), html); } });
+    }
+  }
+  document.addEventListener('keydown', (e) => { if (e.key !== 'Enter' && e.key !== ' ') return; const r = e.target; if (!r || r.tagName !== 'TR' || !r.classList.contains('is-link')) return; e.preventDefault(); r.click(); });
+  // phone / tablet: the detail and the ticket open together as a sheet from the trade bar or a row
+  function openSheet(a, p, hours) {
+    const from = document.activeElement && document.activeElement.closest ? document.activeElement.closest('tr[data-id],tr[data-key]') : null;
+    const fromSel = from ? (from.dataset.id ? `tr[data-id="${from.dataset.id}"]` : `tr[data-key="${CSS.escape(from.dataset.key)}"]`) : null;
+    PXT.show('', '<div id="tkSheet"></div>' + detailHtml(a, p, hours));
+    const d = $('#dlg');
+    if (fromSel) d.addEventListener('close', () => setTimeout(() => { const r = document.querySelector(fromSel); if (r) r.focus(); }, 0), { once: true }); d.setAttribute('aria-label', PX.labelText(a)); const band = $('.dband', d); if (band) band.remove();
+    if (!hours) pairData(a.key).then((x) => { if (!x || !d.open) return; if (PCACHE[a.key]) PCACHE[a.key].d = x; const ch = $('.chart', d); if (ch) ch.outerHTML = PX.chartHtml(x.hours || []); });
+    PX.ticket($('#tkSheet'), { ...p, ...a, hl: { ...(p.hl || {}), f: a.last_f_hl ?? a.f_hl }, lt: { ...(p.lt || {}), f: a.last_f_lt ?? a.f_lt }, net: a.id != null ? alertNet(a) : p.net, payback_h: a.payback_h_now ?? a.payback_h },
+      { preset: main(), tier: tier(), closed: a.ended_at != null, onOpen: () => { d.close(); openBoth(a); } });
+  }
+  function ticketFor(a, p) {
+    const host = $('#tkHost'); if (!host) return;
+    const q = { ...p, ...a, hl: { ...(p.hl || {}), f: a.ended_at == null ? (a.last_f_hl ?? a.f_hl) : a.f_hl }, lt: { ...(p.lt || {}), f: a.ended_at == null ? (a.last_f_lt ?? a.f_lt) : a.f_lt }, net: alertNet(a), payback_h: a.ended_at == null ? (a.payback_h_now ?? a.payback_h) : a.payback_h };
+    const sig = JSON.stringify([a.id, q.net, q.hl.f, q.lt.f, gate(), tier(), PX.ticketPreset(main()), PX.levMax(q), !!(+q.hl.px > 0 && +q.lt.px > 0)]);
+    if (host.dataset.sig === sig) return; host.dataset.sig = sig;
+    PX.ticket(host, q, { preset: main(), tier: tier(), closed: a.ended_at != null, onOpen: () => openBoth(a), onChange: () => { host.dataset.sig = ''; } });
+  }
+  // the sticky trade bar (≤ 1023, above the tab bar): the selected gap — coin, name, $ / h, «Open both legs» opens the sheet
+  function tbHide() { const tb = $('#tradebar'); if (tb) tb.hidden = true; }
+  function tradebar(a, p, onGo) {
+    const tb = $('#tradebar'); if (!tb) return;
+    if (desk() || !RAIL[view]) { tb.hidden = true; return; }
+    const live = a.ended_at == null, net = a.id != null ? alertNet(a) : p.net, v = perH(net), gap = hasGap(net);
+    put(tb, `<div class="tbar__in" data-ctx="row">${coin(a)}<div class="tbar__t"><span class="t-name">${label(a)}</span><span class="t-num ${gap ? (live ? PX.gc(v) : 'c-2') : 'c-3'}">${gap ? esc(S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(v) })) : '—'}</span></div><button class="btn btn--primary" type="button" data-btn="primary" data-tbgo>${esc(S('app2.steps.cta', 'Open both legs'))}</button></div>`);
+    tb.hidden = false;
+    const g = $('[data-tbgo]', tb);
+    g.onclick = onGo || (() => { const cur = AL && AL.find((x) => x.id === selId) || a; const pp = byKey()[cur.key] || p; openSheet(cur, pp, PCACHE[cur.key] && PCACHE[cur.key].d ? PCACHE[cur.key].d.hours || [] : null); });
+  }
+  function tierLine(a) {
+    if (!a || !a.fired_at) return '';
+    const d = PX.token().delay_s || { crypto: 300, rwa: 1800 }, sec = +(a.cls === 'crypto' ? d.crypto : d.rwa) || 0;
+    if (!sec) return '';
+    const hm = (t) => PX.clock(t).replace(' UTC', ''), freeAt = a.fired_at + sec, min = Math.round(sec / 60);
+    const past = freeAt <= PX.nowS();
+    const t = gate() === 'open' ? (past ? S('app.alerts.tier_line.prelaunch_past', 'After launch, Free would have seen this at {free_time} UTC', { free_time: hm(freeAt), min })
+      : S('app.alerts.tier_line.prelaunch', 'After launch, Free sees this at {free_time} UTC', { free_time: hm(freeAt), min }))
+      : S('app.alerts.tier_line.live', 'Holder {holder_time} · Free {free_time} UTC', { holder_time: hm(a.fired_at), free_time: hm(freeAt), min });
+    // the line names the tier itself, so no chip beside it (it would say «Free» twice)
+    return `<a class="dnote dnote--acc t-body" data-btn="note" href="/token">${esc(nb(t))}</a>`;
+  }
+
+  // ---- rail blocks: widest gaps now, alert activity, exchanges --------------------------------------------------------------------------
+  const openAlerts = () => (AL || []).filter((a) => a.ended_at == null).sort((a, b) => alertNet(b) - alertNet(a));
+  const miniCols = () => [{ k: 'm', t: esc(S('app.alerts.col.market', 'Market')) }, { k: 'g', t: esc(S('app.alerts.col.net', 'Gap / h')), a: 'end', w: 'w-fig' }];
+  function fillCases() {
+    const el = $('#cases'); if (!el) return;
+    if (!AL) { put(el, TH(miniCols()) + `<tbody>${skRows(miniCols(), 4)}</tbody>`); return; }
+    const P = byKey(), top = openAlerts().filter((a) => hasGap(alertNet(a))).slice(0, 4);
+    put(el, TH(miniCols()) + `<tbody>${top.length ? top.map((a) => { const p = P[a.key] || {};
+      return `<tr class="is-link" data-sel="${a.id}" tabindex="0"><td data-col="m"><span class="mkt">${coin(a)}<span class="nm"><span class="t-name">${label(a)}</span><span class="t-small">${esc(p.stab && p.stab.hours ? PX.steadyTxt(p.stab) : PX.CLSN(a.cls))}</span></span></span></td><td data-col="g" class="r"><span class="fig"><span class="t-num ${PX.gc(alertUsd(a))}">${esc(S('app2.cases.value', '{usd_h} / h', { usd_h: usd(alertUsd(a)) }))}</span><span class="t-nums">${esc(nb(pct(alertNet(a)) + ' / h'))}</span></span></td></tr>`; }).join('')
+      : `<tr><td data-col="m"><span class="t-small">${esc(S('landing4.cases.empty', 'No gap open right now.'))}</span></td><td data-col="g"></td></tr>`}</tbody>`);
+    $$('#cases tr[data-sel]').forEach((r) => { if (r.dataset.b) return; r.dataset.b = 1; r.addEventListener('click', () => { if (view !== 'alerts') { go('alerts'); } alWhich = 'open'; selId = +r.dataset.sel; fillAlerts(false); showDetail(false); if (desk()) $('#detail').scrollIntoView({ block: 'start', behavior: PX.RM ? 'auto' : 'smooth' }); }); });
+  }
+  const agoTxt = (t) => { const m = Math.max(0, Math.round((PX.nowS() - t) / 60)); return m < 1 ? S('app2.activity.now', 'just now') : m < 60 ? S('app2.activity.ago', '{n} min ago', { n: m }) : S('app2.activity.ago_h', '{n} h ago', { n: Math.round(m / 60) }); };
+  function fillActivity() {
+    const el = $('#actList'); if (!el) return;
+    const cols = [{ k: 'm', t: esc(S('app.alerts.col.market', 'Market')) }, { k: 'w', t: esc(S('pair.alerts.col.when', 'When')), a: 'end', w: 'w-pb' }];
+    if (!AL) { put(el, TH(cols) + `<tbody>${skRows(cols, 4)}</tbody>`); return; }
+    const ev = [];
+    AL.forEach((a) => { ev.push({ t: a.fired_at, a, open: true }); if (a.ended_at) ev.push({ t: a.ended_at, a, open: false }); });
+    ev.sort((x, y) => y.t - x.t);
+    const recent = ev.filter((e) => PX.nowS() - e.t < 86400).slice(0, 4);
+    // the status is said in words on the second line («gap opened» / «ended, faded»): no status chip next to the name
+    put(el, TH(cols) + `<tbody>${recent.length ? recent.map((e) => { const a = e.a;
+      const line = e.open ? S('app2.activity.opened', '{label} · gap opened', { label: '\u0001' }) : S('app2.activity.ended', '{label} · ended, {reason}', { label: '\u0001', reason: PX.reasonTxt(a.end_reason) });
+      const rest = (line.split('\u0001')[1] || '').replace(/^[\s ]*·[\s ]*/, '');
+      return `<tr><td data-col="m"><span class="mkt">${coin(a)}<span class="nm"><span class="t-name">${label(a)}</span><span class="dotline t-small"><span class="lidot">${dot(e.open ? 'acc' : 'off')}</span><span>${esc(rest)}</span></span></span></span></td><td data-col="w" class="r"><span class="t-small">${esc(agoTxt(e.t))}</span></td></tr>`; }).join('')
+      : `<tr><td data-col="m"><span class="t-small">${esc(S('app2.activity.empty', 'No alerts in the last 24 h.'))}</span></td><td data-col="w"></td></tr>`}</tbody>`);
+  }
+  function fillExchanges() {
+    const el = $('#exList'); if (!el || !ST) return;
+    const V = ST.venues || {};
+    const vrow = (v) => { const x = V[v] || {}, age = PX.vAge(x, fetchedAt), ok = !x.stale && PX.venueState(x, age) === 'live';
+      return `<div class="vrow">${venue(v, 1, '24')}<div class="stack"><span class="t-name">${VN[v]}</span><span class="t-small">${esc(ok ? nb(S('app2.venues.read', '{n} markets here · read {age_s} s ago', { n: x.markets > 0 ? x.markets : '—', age_s: age })) : PX.engineStall(ST, fetchedAt) || PX.venueDownTxt(v, x, fetchedAt))}</span></div><span class="dotline t-small"><span class="lidot">${dot(ok ? '' : 'warn')}</span><span>${esc(ok ? S('app2.venues.live', 'Live') : S('app2.venues.retrying', 'Retrying'))}</span></span></div>`; };
+    // the fees line is gone: one market's taker fee read as the general fee; the real entry fee is in the ticket and on /pair
+    put(el, vrow('hl') + vrow('lt'));
+  }
+  // presets: the open gaps this preset would fire on now (a block under the editor)
+  function fillPrLive() {
+    const el = $('#prLive'); if (!el) return;
+    const cols = miniCols();
+    if (!ST) { put(el, TH(cols) + `<tbody>${skRows(cols, 4)}</tbody>`); return; }
+    const E = ED || main() || defaultPreset(), sz = +E.size_usd || PX.PUB, th = E.threshold || { kind: 'pct', value: 0.005 }, thUsd = th.kind === 'usd' ? +th.value : (th.value / 100) * sz;
+    const list = ST.pairs.filter((q) => q.liquid && hasGap(q.net) && (E.classes || []).includes(q.cls) && (q.net / 100) * sz >= thUsd && (q.payback_h == null || q.payback_h <= +E.max_payback_h)).sort((a, b) => b.net - a.net).slice(0, 4);
+    put(el, TH(cols) + `<tbody>${list.length ? list.map((p) => `<tr><td data-col="m"><a class="mkt" href="${pairUrl(p.key)}">${coin(p)}<span class="nm"><span class="t-name">${label(p)}</span>${legs(p.long)}</span></a></td><td data-col="g" class="r"><span class="t-num ${PX.gc((p.net / 100) * sz)}">${esc(S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd((p.net / 100) * sz) }))}</span></td></tr>`).join('')
+      : `<tr><td data-col="m"><span class="t-small">${esc(S('app.empty.alerts', 'No gap reaches this preset right now.'))}</span></td><td data-col="g"></td></tr>`}</tbody>`);
+  }
+
+  // ---- ⌘K palette: open alerts, markets, pages; ↑↓ move, Enter opens, Esc closes. Fixed size — opening or typing moves nothing --------
+  // desktop: key hints in the footer and a right label on every result (Open / Page); phone: a close button, no key hints (no keyboard)
+  const PAGES = [['alerts', 'app2.nav.alerts', 'Live gaps', 'app2.cmdk.page.alerts', 'Open gaps on your main preset', 'alerts'],
+    ['pairs', 'app2.nav.pairs', 'All markets', 'app2.cmdk.page.pairs', 'All {pairs} markets on both exchanges', 'pairs'],
+    ['positions', 'app2.nav.positions', 'Positions', 'app2.cmdk.page.positions', 'Your hedged pairs and single legs', 'pos'],
+    ['presets', 'app2.nav.presets', 'Presets · Telegram', 'app2.cmdk.page.presets', 'Size, alert level and Telegram', 'presets'],
+    ['settings', 'app2.nav.settings', 'Settings', 'app2.cmdk.page.settings', 'Wallet, keys and funds', 'settings'],
+    ['how', 'app2.nav.how', 'How it works', 'app2.cmdk.page.how', 'Steps, risks and FAQ', 'help', '/#how'],
+    ['token', 'nav.token', 'Token', 'app2.cmdk.page.token', 'Tiers and the address', 'token', '/token']];
+  let CK = null;
+  const kbdOk = () => !matchMedia('(pointer: coarse)').matches && innerWidth >= 768;
+  function cmdkInit() {
+    const root = document.createElement('div'); root.className = 'ck'; root.hidden = true; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', S('a11y.cmdk.open', 'Search markets, gaps and pages'));
+    root.innerHTML = `<div class="ck__scrim" data-ckx></div><div class="wrap"><div class="g"><div class="ck__p" style="--ct:2/8;--cd:4/10">
+      <div class="ck__in" data-prox-group>${ic('search')}<input data-prox="control" id="ckQ" type="text" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-label="${esc(S('a11y.cmdk.input', 'Search'))}" autocomplete="off" spellcheck="false" placeholder="${esc(S('app2.cmdk.placeholder', 'Search markets, gaps and pages'))}" aria-controls="ckL"><span class="sr" id="ckN" role="status"></span><span class="kbd ck__esc">${esc(S('app2.cmdk.esc', 'Esc'))}</span><button class="btn btn--icon ck__x" type="button" data-btn="icon" data-ckx aria-label="${esc(S('a11y.cmdk.close', 'Close search'))}">${ic('close')}</button></div>
+      <div class="ck__l" id="ckL" data-table data-live role="listbox" aria-label="${esc(S('a11y.cmdk.list', 'Results'))}"></div>
+      <div class="ck__f" aria-hidden="true" data-req="cmdk-hints"><span><span class="kbd">↑</span><span class="kbd">↓</span><span class="t-small">${esc(S('app2.cmdk.key.navigate', 'Navigate'))}</span></span><span><span class="kbd">↵</span><span class="t-small">${esc(S('app2.cmdk.key.open', 'Open'))}</span></span><span><span class="kbd">${esc(keyHint())}</span><span class="t-small">${esc(S('app2.cmdk.key.anywhere', 'Search from anywhere'))}</span></span></div>
+</div></div></div>`;
+    const q = $('#ckQ', root);
+    CK = { root, q, items: [], i: 0 };
+    q.addEventListener('input', () => { CK.i = 0; cmdkFill(); });
+    q.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = CK.items.length; if (!n) return; CK.i = (CK.i + (e.key === 'ArrowDown' ? 1 : -1) + n) % n; cmdkSel(); }
+      else if (e.key === 'Enter') { e.preventDefault(); cmdkGo(CK.items[CK.i]); }
+    });
+    root.addEventListener('keydown', (e) => { if (e.key !== 'Tab') return; const f = $$('input,button:not([hidden])', root).filter((x) => x.offsetParent); if (!f.length) return;
+      const i = f.indexOf(document.activeElement); if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); } });
+    root.addEventListener('click', (e) => { if (e.target.closest('[data-ckx]')) return cmdkClose(); const it = e.target.closest('[data-ck]'); if (it) cmdkGo(CK.items[+it.dataset.ck]); });
+    root.addEventListener('mousemove', (e) => { const it = e.target.closest('[data-ck]'); if (it && +it.dataset.ck !== CK.i) { CK.i = +it.dataset.ck; cmdkSel(); } });
+    addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); root.hidden ? cmdkOpen() : cmdkClose(); }
+      else if (e.key === 'Escape' && !root.hidden) { e.preventDefault(); cmdkClose(); }
+    });
+    document.addEventListener('click', (e) => { if (e.target.closest('[data-cmdk]')) { e.preventDefault(); cmdkOpen(); } });
+  }
+  const under = () => ['#atop', '.ashell', '#tabbar', '#tradebar'].map((q) => $(q)).filter(Boolean);
+  function cmdkOpen(text) {
+    if (!CK) return; if (CK.root.hidden) CK.from = document.activeElement;
+    CK.root.classList.toggle('ck--kbd', kbdOk());
+    if (!CK.root.isConnected) document.body.appendChild(CK.root);
+    CK.root.hidden = false; PX.ovl(true); CK.q.value = text || ''; CK.i = 0; cmdkFill(); requestAnimationFrame(() => CK.q.focus());
+    under().forEach((e) => { e.inert = true; });
+  }
+  function cmdkClose(keepFocus) {
+    if (!CK || CK.root.hidden) return; CK.root.hidden = true; CK.root.remove(); PX.ovl(false);
+    under().forEach((e) => { e.inert = false; });
+    const back = CK.from; CK.from = null; if (!keepFocus && back && back.isConnected && back !== document.body) back.focus();
+  }
+  function cmdkFill() {
+    const raw = CK.q.value.trim(), q = raw.toLowerCase();
+    const hit = (t) => !q || String(t || '').toLowerCase().includes(q);
+    const hi = (t) => { const s = String(t || ''); if (!q) return esc(s); const i = s.toLowerCase().indexOf(q); return i < 0 ? esc(s) : esc(s.slice(0, i)) + `<mark>${esc(s.slice(i, i + q.length))}</mark>` + esc(s.slice(i + q.length)); };
+    const name = (m) => PX.labelText(m);
+    const al = openAlerts().filter((a) => hit(name(a)) || hit(a.sym)).slice(0, q ? 5 : 4);
+    const pr = (ST ? ST.pairs : []).filter((p) => q && (hit(name(p)) || hit(p.sym))).sort((a, b) => (b.liquid - a.liquid) || (b.net - a.net)).slice(0, 6);
+    const pg = PAGES.filter((x) => hit(S(x[1], x[2])));
+    const rl = (t) => `<span class="t-label ck__rl" data-req="cmdk-label" data-col="r">${esc(t)}</span>`;
+    const items = [], sec = (title, list, row) => list.length ? `<div class="ck__sec" role="presentation"><span></span><span class="t-label" data-col="n" data-align="start">${esc(title)}</span><span class="t-nums" aria-hidden="true" data-col="r" data-align="end">${list.length}</span></div>` + list.map((x) => { items.push(x); return row(x, items.length - 1); }).join('') : '';
+    const html = sec(S('app2.cmdk.section.alerts', 'Open gaps'), al.map((a) => ({ t: 'alert', a })), ({ a }, k) => `<div class="ck__it" id="ck-o${k}" data-ck="${k}" data-row role="option">${coin(a)}<span class="stack gap-12" data-col="n"><span class="row gap-12"><span class="t-name">${hi(name(a))}</span>${legs(a.long)}</span><span class="t-small">${esc(innerWidth < 768 ? nb(pct(alertNet(a)) + ' / h') + '\u00a0·\u00a0' + S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(alertUsd(a)) }) : S('app2.cmdk.alert_line', 'gap {net}% / h · {usd_h} / h on {size} a leg', { net: pct(alertNet(a)).replace('%', ''), usd_h: usd(alertUsd(a)), size: sizeTxt() }).replace(/—%/g, '—'))}</span></span>${rl(S('app2.cmdk.key.open', 'Open'))}</div>`)
+      + sec(S('app2.cmdk.section.pairs', 'Markets'), pr.map((p) => ({ t: 'pair', p })), ({ p }, k) => `<div class="ck__it" id="ck-o${k}" data-ck="${k}" data-row role="option">${coin(p)}<span class="stack gap-12" data-col="n"><span class="row gap-12"><span class="t-name">${hi(name(p))}</span>${PX.dex(p)}</span>${innerWidth < 768 ? (hasGap(p.net) ? legs(p.long) : '') : `<span class="t-small">${esc(S('app2.cmdk.pair_line', 'Hyperliquid {hl_rate}% / h · Lighter {lt_rate}% / h', { hl_rate: pct(p.hl.f).replace('%', ''), lt_rate: pct(p.lt.f).replace('%', '') }).replace(/—%/g, '—'))}</span>`}</span>${rl(S('app2.cmdk.key.open', 'Open'))}</div>`)
+      + sec(S('app2.cmdk.section.pages', 'Pages'), pg.map((x) => ({ t: 'page', x })), ({ x }, k) => `<div class="ck__it" id="ck-o${k}" data-ck="${k}" data-row role="option">${x[0] === 'token' ? PX.tokenIcon() : `<span class="ck__pg">${ic(x[5])}</span>`}<span class="stack gap-12" data-col="n"><span class="t-name">${hi(S(x[1], x[2]))}</span><span class="t-small">${esc(x[0] === 'alerts' && !signedIn() ? S('app2.cmdk.page.alerts_public', 'Open public gaps') : S(x[3], x[4], { pairs: ST && ST.counts.pairs > 0 ? ST.counts.pairs : lastPairs || '' }))}</span></span>${rl(S('app2.cmdk.page_tag', 'Page'))}</div>`);
+    CK.items = items;
+    $('#ckN').textContent = S('a11y.cmdk.count', '{n} results', { n: items.length });
+    $('#ckL').innerHTML = html || `<p class="ck__empty t-body c-2">${esc(S('app2.cmdk.empty', 'Nothing matches “{q}”.', { q: raw }))}</p>`;
+    cmdkSel();
+  }
+  function cmdkSel() {
+    let act = '';
+    $$('.ck__it', CK.root).forEach((e) => { const on = +e.dataset.ck === CK.i; e.classList.toggle('sel', on); e.setAttribute('aria-selected', on); if (on) { act = e.id; e.scrollIntoView({ block: 'nearest' }); } });
+    if (act) CK.q.setAttribute('aria-activedescendant', act); else CK.q.removeAttribute('aria-activedescendant');
+  }
+  function cmdkGo(it) {
+    if (!it) return; cmdkClose(true);
+    if (it.t === 'alert') { if (view !== 'alerts') go('alerts'); alWhich = 'open'; selId = it.a.id; fillAlerts(false); showDetail(false); return; }
+    if (it.t === 'pair') { location.href = pairUrl(it.p.key); return; }
+    const x = it.x; if (x[6]) location.href = x[6]; else go(x[0]);
+  }
+
+  // one error block for a read that failed: what failed, the last good read, Retry (in the place of the rows — same height)
+  function errBox(msg, at, what) {
+    const last = at ? S('state.error.last', 'Last data {ago}', { ago: PX.ago(at) }) : S('state.error.retrying', 'Retrying…');
+    return `<div class="banner banner--dn" role="status"><div class="stack gap-4"><span class="t-body">${esc(msg)}</span><span class="t-small">${esc(last)}</span></div><button class="btn btn--row" type="button" data-btn="row" data-retry="${what}">${esc(S('state.error.retry', 'Retry'))}</button></div>`;
+  }
+  function bindRetry(root) {
+    $$('[data-retry]', root).forEach((b) => { if (b.dataset.b) return; b.dataset.b = 1; b.addEventListener('click', () => {
+      b.disabled = true; const w = b.dataset.retry;
+      (w === 'pos' ? loadPositions() : Promise.all([loadState(), loadAlerts()])).finally(() => { b.disabled = false; });
+    }); });
+  }
+  function alertsDown() {
+    const msg = WARM ? PX.startingTxt() : S('state.error.feed', "Live gaps aren't loading right now.");
+    const cols = alCols();
+    const inn = $('#alList'); if (inn && !AL) inn.innerHTML = `<tr><td data-col="m" colspan="${cols.length}">${errBox(msg, AL_AT, 'alerts')}</td></tr>`;
+    bindRetry(document);
+  }
+  window.PXA = { stepsCard: () => '' };
+  function offlineAlerts() { alertsDown(); setTimeout(loadAlerts, 10e3); }
+  function alertNote(free) {
+    const dn = PX.delayNote(ST); if (dn) return '';
+    return free ? S('app.alerts.free_note', 'Free: crypto alerts come 5 min late, stocks and commodities 30 min late.')
+      : alertsSrc === 'me' ? '' : S('app.alerts.public_note', '');
+  }
+
+  // ---- auto-close in this tab (Whale): carried over as is — off by default and per tab, acts only on the full live view ----------------
+  const AUTO = { on: false, log: [], flips: {}, busy: {}, t: null, note: '' };
+  const autoKey = () => 'px.auto.' + (WS.address || '');
+  const ss = { get(k) { try { return sessionStorage.getItem(k); } catch { return null; } }, set(k, v) { try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch { /* private */ } } };
+  const autoAllowed = () => gate() === 'open' || tier() === 'whale';
+  function autoLog(t, kind) { AUTO.log.unshift({ at: Date.now() / 1000, t, kind }); AUTO.log = AUTO.log.slice(0, 6); fillAuto(); }
+  function autoSet(on) {
+    AUTO.on = !!on && signedIn() && autoAllowed(); ss.set(autoKey(), AUTO.on ? '1' : null);
+    clearInterval(AUTO.t); AUTO.t = null; AUTO.flips = {};
+    if (AUTO.on && AUTO.broken !== false && !autoSelfTest()) AUTO.on = false; else if (AUTO.on) AUTO.broken = false;
+    if (!AUTO.on) ss.set(autoKey(), null);
+    if (AUTO.on) { AUTO.t = setInterval(autoTick, 30e3); autoTick(); }
+    fillAuto();
+  }
+  function fillAuto() {
+    const el = $('#auto'); if (!el) return;
+    if (!signedIn()) { el.hidden = true; return; }
+    el.hidden = false;
+    const m = main() || {}, hh = +m.hold_h || 0;
+    const rules = [m.stop_on_flip !== false ? S('app.positions.auto.stop', 'Closes both legs when the gap hits 0 or below') : null, hh ? S('app.positions.auto.time', 'Closes both legs after {h} h', { h: +hh.toFixed(2) }) : null].filter(Boolean);
+    const log = AUTO.log.map((x) => `<li><span class="t-nums">${esc(PX.clock(x.at).replace(' UTC', ''))}</span><span class="t-small${x.kind === 'neg' ? ' c-dn' : ''}">${esc(x.t)}</span></li>`).join('');
+    el.innerHTML = `<div class="auto__h"><div class="stack gap-8"><h2 class="t-h3 nw">${esc(S('app.positions.auto.toggle', 'Auto-close in this tab'))}</h2>${hb('whale')}</div>
+        <button class="switch" type="button" data-btn="switch" role="switch" aria-checked="${AUTO.on}" data-auto ${autoAllowed() ? '' : 'disabled'} aria-label="${esc(S('app.positions.auto.toggle', 'Auto-close in this tab'))}"><span><i></i></span></button></div>
+      <p class="t-body">${esc(AUTO.on ? S('app.positions.auto.on', 'Auto-close: on') : S('app.positions.auto.off', 'Auto-close: off'))}${rules.length ? ' · ' + esc(rules.join(' · ')) : ''}</p>
+      ${dueTxt() ? `<p class="t-small">${esc(dueTxt())}</p>` : ''}
+      <p class="t-small">${esc(AUTO.note || S('app.positions.auto.tab', ''))}</p>
+      <ul class="auto__log" aria-live="polite">${log || `<li><span class="t-small">${esc(S('app.positions.auto.log_empty', ''))}</span></li>`}</ul>`;
+    $('[data-auto]', el).addEventListener('click', () => (AUTO.on ? autoSet(false) : autoWarn()));
+  }
+  async function autoWarn() {
+    if (!autoAllowed()) return;
+    let ready = false; try { const k = await PXT.keys(WS.address); ready = !!(k && k.ready); } catch { ready = false; }
+    if (!ready) { AUTO.note = W.dev ? S('app.errors.dev_wallet', '') : S('app.positions.auto.keys', ''); fillAuto(); return; }
+    AUTO.note = '';
+    const m = main() || {}, rules = [m.stop_on_flip !== false ? S('app.positions.auto.stop', '') : null, +m.hold_h ? S('app.positions.auto.time', 'Closes both legs after {h} h', { h: +(+m.hold_h).toFixed(2) }) : null].filter(Boolean);
+    PXT.show(`<h2 class="t-h3">${esc(S('app.positions.auto.confirm_title', 'Turn on auto-close'))}</h2>`,
+      `<p class="t-body">${esc(S('app.positions.auto.warn', ''))}</p>
+      ${rules.length ? `<ul class="rsn">${rules.map((r) => `<li><span class="lidot">${dot('acc')}</span><span class="t-body">${esc(r)}</span></li>`).join('')}</ul>` : ''}
+      <div class="acts"><button class="btn btn--secondary" type="button" data-btn="secondary" data-no>${esc(S('app.positions.auto.cancel', 'Cancel'))}</button><button class="btn btn--primary" type="button" data-btn="primary" data-go>${esc(S('app.positions.auto.confirm', 'Turn on'))}</button></div>`);
+    $('#dlg [data-go]').addEventListener('click', () => { $('#dlg').close(); autoSet(true); autoLog(S('app.positions.auto.on', 'Auto-close: on')); });
+    $('#dlg [data-no]').addEventListener('click', () => $('#dlg').close());
+  }
+  const dueTxt = () => { const now = PX.nowS(); const d = (AL || []).filter((a) => a.ended_at == null && a.hold_due_at && a.hold_due_at > now).map((a) => +a.hold_due_at).sort((x, y) => x - y)[0];
+    return d ? S('app.positions.auto.due', 'Hold time ends {time}', { time: PX.clock(d) }) : ''; };
+  const freshData = () => { const v = ST && ST.venues; if (!v || !(v.hl && v.hl.ok && v.lt && v.lt.ok) || v.hl.stale || v.lt.stale) return false;
+    const a1 = PX.vAge(v.hl, fetchedAt), a2 = PX.vAge(v.lt, fetchedAt); return a1 != null && a2 != null && Math.max(a1, a2) < 120; };
+  function holdDue(pos, pr) {
+    const a = (AL || []).filter((x) => x.key === pos.key).sort((x, y) => y.fired_at - x.fired_at)[0];
+    if (a && a.end_reason === 'hold') return +(a.hold_at || a.ended_at || a.hold_due_at) || PX.nowS();
+    if (a && a.hold_due_at) return +a.hold_due_at;
+    const hh = +(pr && pr.hold_h) || 0; if (!hh) return null;
+    const t0 = (a && a.fired_at) || +pos.opened_at || null;
+    return t0 ? t0 + hh * 3600 : null;
+  }
+  const num = (x) => (typeof x === 'number' ? x : typeof x === 'string' && x.trim() !== '' ? Number(x) : NaN);
+  function autoGuard(st, pair, lastCycle) {
+    if (!st || typeof st !== 'object') return 'state';
+    if (st.view !== 'full') return 'view';
+    if (st.data_ok !== true) return 'data';
+    if (st.settle && st.settle.active) return 'settle';
+    const v = st.venues; if (!v || !v.hl || !v.lt || v.hl.ok !== true || v.lt.ok !== true || v.hl.stale || v.lt.stale) return 'venues';
+    const cy = num(st.cycle); if (!isFinite(cy) || (lastCycle != null && !(cy > lastCycle))) return 'cycle';
+    if (pair === undefined) return null;
+    if (!pair || typeof pair !== 'object' || pair.delayed || pair.stale !== false || pair.fresh !== true) return 'pair';
+    if (!pair.hl || !pair.lt || !isFinite(num(pair.hl.f)) || !isFinite(num(pair.lt.f))) return 'rates';
+    return null;
+  }
+  function autoSelfTest() {
+    const ok = { view: 'full', data_ok: true, cycle: 10, settle: { active: false }, venues: { hl: { ok: true, stale: false }, lt: { ok: true, stale: false } } };
+    const pr = { fresh: true, stale: false, hl: { f: 0.001 }, lt: { f: -0.002 } };
+    const bad = [
+      [{ ...ok, view: 'free' }, pr], [{ ...ok, view: undefined }, pr], [{ ...ok, data_ok: false }, pr], [{ ...ok, data_ok: undefined }, pr],
+      [{ ...ok, settle: { active: true } }, pr], [{ ...ok, cycle: null }, pr], [{ ...ok, cycle: 9 }, pr, 9], [{ ...ok, venues: { hl: { ok: true }, lt: { ok: false } } }, pr],
+      [ok, { ...pr, delayed: true }], [ok, { ...pr, stale: true }], [ok, { ...pr, fresh: undefined }], [ok, { ...pr, hl: { f: null } }],
+      [ok, { ...pr, lt: { f: null } }], [ok, { ...pr, hl: { f: NaN } }], [ok, { ...pr, lt: { f: '' } }], [ok, { ...pr, hl: { f: 'x' } }], [ok, { ...pr, lt: {} }], [ok, null],
+    ];
+    const fails = bad.filter(([st, p, c]) => autoGuard(st, p, c) == null).length + (autoGuard(ok, pr, 9) == null ? 0 : 1);
+    if (fails) { AUTO.broken = true; console.warn('auto-close guard self-check failed (' + fails + '); auto-close stays off'); }
+    return !fails;
+  }
+  async function autoTick() {
+    if (!AUTO.on) return;
+    if (AUTO.broken) { autoSet(false); return; }
+    if (!signedIn() || !autoAllowed()) { autoSet(false); return; }
+    const waitFresh = () => { AUTO.note = S('app.positions.auto.wait', ''); fillAuto(); };
+    let st; try { st = await PX.api('/api/state'); } catch { waitFresh(); return; }
+    ST = st; fetchedAt = Date.now() / 1000;
+    if (st && st.settle && st.settle.active) { AUTO.note = S('app.positions.auto.settle', ''); fillAuto(); return; }
+    if (!freshData() || autoGuard(st, undefined, AUTO.cycle) != null) { waitFresh(); return; }
+    AUTO.cycle = num(st.cycle);
+    AUTO.note = '';
+    let list; try { const r = await W.call('/api/me/positions'); list = Array.isArray(r) ? r : (r && r.positions) || []; } catch { return; }
+    const P = byKey(), now = PX.nowS();
+    for (const pos of list.filter(hedged)) {
+      const pair = P[pos.key]; if (!pair || AUTO.busy[pos.key]) continue;
+      if (autoGuard(st, pair) != null) { AUTO.flips[pos.key] = 0; continue; }
+      const L = pos.hl.side === 'long' ? 'hl' : 'lt', Sx = L === 'hl' ? 'lt' : 'hl';
+      const a = (AL || []).filter((x) => x.key === pos.key).sort((x, y) => y.fired_at - x.fired_at)[0];
+      const pr = (a && PRESETS && PRESETS.find((x) => x.id === a.preset_id)) || main() || {};
+      const dir = num(pair[Sx].f) - num(pair[L].f);
+      let why = null;
+      if (pr.stop_on_flip !== false && isFinite(dir) && dir <= 0) { AUTO.flips[pos.key] = (AUTO.flips[pos.key] || 0) + 1; if (AUTO.flips[pos.key] >= 2) why = S('app.positions.auto.why.flip', 'gap turned {net}% / h', { net: pct(dir).replace('%', '') }); }
+      else AUTO.flips[pos.key] = 0;
+      const due = holdDue(pos, pr); let isTime = false; if (!why && due && now >= due) { why = S('app.positions.auto.why.time', 'hold time is up'); isTime = true; }
+      if (!why) continue;
+      AUTO.busy[pos.key] = true;
+      const name = PX.labelText(pair);
+      autoLog(S('app.positions.auto.closing', 'Auto-close: closing both legs on {label}…', { label: name }) + ' · ' + why);
+      const r = await PXT.autoClose({ ...pair, key: pos.key, long: L, sym: pos.sym || pair.sym, label: pos.label || pair.label, hl: { ...(pair.hl || {}), ...(pos.hl || {}) }, lt: { ...(pair.lt || {}), ...(pos.lt || {}) } });
+      if (r && r.ok) autoLog(isTime ? S('app.positions.auto.closed_time', 'Auto-close closed both legs on {label} after {h} h.', { label: name, h: +(+(pr.hold_h || 0)).toFixed(2) }) : S('app.positions.auto.closed_stop', 'Auto-close closed both legs on {label}: the gap flipped.', { label: name }), 'ok');
+      else if (r && (r.code === 'other-tab' || r.code === 'busy')) { autoLog(S('app.oneclick.other_tab', '')); delete AUTO.busy[pos.key]; continue; }
+      else autoLog(S('app.positions.auto.failed', "Auto-close couldn't close {label}: {reason}. Close it now.", { label: name, reason: (r && r.text) || '' }), 'neg');
+      AUTO.flips[pos.key] = 0;
+      setTimeout(() => { delete AUTO.busy[pos.key]; }, 5 * 60e3);
+      loadPositions();
+    }
+  }
+
+  // ---- positions: hedged pairs (result so far, paid hours, liquidation distance), other single legs ----------------------------------
+  function result(p) {
+    const P = byKey()[p.key] || {};
+    const fh = p.hl && p.hl.funding_usd != null ? +p.hl.funding_usd : 0, fl = p.lt && p.lt.funding_usd != null ? +p.lt.funding_usd : 0;
+    const drift = (p.hl ? +p.hl.upnl || 0 : 0) + (p.lt ? +p.lt.upnl || 0 : 0);
+    const notional = +p.notional || Math.max(p.hl ? +p.hl.value || 0 : 0, p.lt ? +p.lt.value || 0 : 0);
+    const fees = notional * (((P.hl && +P.hl.taker) || 0.045) + ((P.lt && +P.lt.taker) || 0)) / 100;
+    return { fh, fl, drift, fees, notional, total: fh + fl + drift - fees };
+  }
+  const sign = (x) => (x > 0 ? '+' : '') + usd(x);
+  const empty = (h, b, act) => `<div class="panelx empty"><h2 class="t-h3">${esc(h)}</h2>${b ? `<p class="t-body c-2">${esc(b)}</p>` : ''}${act || ''}</div>`;
+  function fillPositions() {
+    const wrap = $('#poWrap'); if (!wrap) return;
+    if (!signedIn()) { wrap.innerHTML = empty(S('app.empty.signed_out', 'Sign in to see your positions and presets.'), S('app.signin.why', ''), WS.status === 'unconfigured' ? '' : `<div class="acts"><button class="btn btn--primary" type="button" data-btn="primary" data-signin>${esc(S('app.signin.button', 'Sign in'))}</button></div>`); return; }
+    const hcols = narrow() ? [{ k: 'm', t: esc(S('app.positions.col.market', 'Market')) }, { k: 'r', t: esc(S('app.positions.result.title', 'Result so far')), a: 'end', w: 'w-fig' }]
+      : [{ k: 'm', t: esc(S('app.positions.col.market', 'Market')) }, { k: 'n', t: esc(S('app.positions.col.net', 'Gap now')), a: 'end', w: 'w-fig' }, { k: 'v', t: esc(S('app.positions.col.value', 'Value')), a: 'end', w: 'w-pb' }, { k: 'r', t: esc(S('app.positions.result.title', 'Result so far')), a: 'end', w: 'w-fig' }, { k: 'a', t: esc(S('app.positions.close_short', 'Close')), a: 'end', w: 'w-act' }];
+    const head = (n) => `<div class="boardp__h"><div class="tabs"><span class="tab" aria-selected="true">${esc(S('app.positions.pairs.title', 'Hedged pairs'))}${n != null ? ` <span class="t-nums">${n}</span>` : ''}</span></div><span class="t-small">${esc(S('app.positions.source', ''))}</span></div>`;
+    // loading: the shape of the most common answer (no hedged pairs yet: a heading line, a body of up to three lines, one button), so the block keeps its height
+    if (!POS && !POS_ERR) { wrap.innerHTML = `<div class="panelx poempty" aria-busy="true"><span class="sr" role="status">${esc(S('app.empty.positions_loading', ''))}</span><h2 class="t-h3"><span class="sk sk--h" data-skeleton></span></h2><p class="t-body"><span class="sk sk--p" data-skeleton></span></p><div class="acts"><span class="sk sk--btn" data-skeleton></span></div></div>`; return; }
+    const errCard = POS_ERR ? errBox(POS_ERR.busy ? S('app.positions.read_error', "Couldn't read {venue} for this address · retrying", { venue: 'Hyperliquid' }) : POS_ERR.venues.length === 1 ? S('state.error.venue', "{venue} isn't responding.", { venue: VN[POS_ERR.venues[0]] || POS_ERR.venues[0] })
+      : S('state.error.positions', "Couldn't read your positions right now. Nothing changed on the exchanges."), POS_AT, 'pos') : '';
+    if (!POS) { wrap.innerHTML = errCard; bindRetry(wrap); return; }
+    const hp = POS.filter(hedged), other = POS.filter((p) => !hedged(p));
+    const rows = hp.map((p) => pairRow(p, hcols)).join('');
+    const openRow = $('#poT tr.open'); const keep = openRow ? openRow.dataset.key : null;
+    wrap.innerHTML = `${errCard}${hp.length ? `<section class="boardp">${head(hp.length)}<table class="tbl" data-table id="poT">${TH(hcols)}<tbody>${rows}</tbody></table></section>`
+      : POS_ERR ? '' : empty(S('app.positions.pairs.empty', 'No open positions'), S('app.empty.positions', ''), `<div class="acts"><a class="btn btn--secondary" data-btn="secondary" href="/app" data-view="alerts">${esc(S('app.nav.alerts', 'Live gaps'))}</a></div>`).replace('class="panelx empty"', 'class="panelx empty poempty"')}
+      ${other.length ? otherHtml(other) : ''}`;
+    if (other.length) page('o', other, O_PAGE);
+    bindRetry(wrap);
+    $$('[data-close]', wrap).forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); closeBoth(POS[+b.dataset.close]); }));
+    $$('#poT tr[data-key]', wrap).forEach((r) => r.addEventListener('click', (e) => { if (e.target.closest('a,button')) return; togglePos(r); }));
+    if (keep) { const r = $(`#poT tr[data-key="${CSS.escape(keep)}"]`); if (r) togglePos(r); }
+    const mo = $('[data-more]', wrap); if (mo) mo.addEventListener('click', () => { poShown += 50; fillPositions(); });
+  }
+  function pairRow(p, cols) {
+    const r = result(p), L = p.hl.side === 'long' ? 'hl' : 'lt', idx = POS.indexOf(p);
+    const cell = {
+      m: `<td data-col="m"><span class="mkt">${coin(p)}<span class="nm"><span class="row gap-8"><span class="t-name">${label(p)}</span>${dex(p)}</span>${legs(L)}</span></span></td>`,
+      n: `<td data-col="n" class="r"><span class="fig"><span class="t-num ${p.net_now != null ? PX.gc((p.net_now / 100) * r.notional) : 'c-3'}">${p.net_now != null ? esc(usd((p.net_now / 100) * r.notional) + ' / h') : '—'}</span><span class="t-nums">${esc(nb(pct(p.net_now) + ' / h'))}</span></span></td>`,
+      v: `<td data-col="v" class="r"><span class="t-num">${usd(r.notional)}</span></td>`,
+      r: `<td data-col="r" class="r"><span class="fig"><span class="t-num ${PX.gc(r.total)}">${sign(r.total)}</span><span class="t-nums">${esc(sign(r.fh + r.fl))}</span></span></td>`,
+      a: `<td data-col="a" class="r"><button class="btn btn--row" type="button" data-btn="row" data-close="${idx}">${esc(S('app.positions.close_both', 'Close both legs'))}</button></td>`,
+    };
+    return `<tr class="is-link" data-key="${esc(p.key)}" data-idx="${idx}" tabindex="0" aria-expanded="false">${cols.map((c) => cell[c.k]).join('')}</tr>`;
+  }
+  // a row opens «Result so far» and «Paid hours» under it (an expansion row; the table's columns stay fixed)
+  function togglePos(r) {
+    const nx = r.nextElementSibling; const open = nx && nx.classList.contains('xrow');
+    $$('#poT tr.xrow').forEach((x) => x.remove()); $$('#poT tr.open').forEach((x) => { x.classList.remove('open'); x.setAttribute('aria-expanded', 'false'); });
+    if (open) return;
+    const p = POS[+r.dataset.idx]; if (!p) return;
+    const res = result(p), L = p.hl.side === 'long' ? 'hl' : 'lt', Sx = PX.other(L);
+    const legLine = (v) => { const g = p[v], d = g.liq_dist_pct; return `<div class="legline"><div class="row">${tag(g.side)}${PX.vname(v)}</div><span class="t-small">${g.liq ? esc(S('app.positions.liq_line', 'Liquidation price {price} · {pct}% away', { price: '$' + (+g.liq).toPrecision(5).replace(/\.?0+$/, ''), pct: d != null ? Math.abs(+d).toFixed(1) : '—' })) : '—'}</span></div>`; };
+    const hrsEst = (p.hours_est || []).slice(-24).reverse();
+    const tr = document.createElement('tr'); tr.className = 'xrow';
+    tr.innerHTML = `<td colspan="${r.children.length}"><div class="pexp">
+      <div class="stack gap-16"><h3 class="t-h3">${esc(S('app.positions.result.title', 'Result so far'))}</h3><dl class="kv">
+        <dt class="t-body">${esc(S('app.positions.result.funding_hl', 'Funding on Hyperliquid'))}</dt><dd class="t-num">${sign(res.fh)}</dd>
+        <dt class="t-body">${esc(S('app.positions.result.funding_lt', 'Funding on Lighter'))}</dt><dd class="t-num">${sign(res.fl)}</dd>
+        <dt class="t-body">${esc(S('app.positions.result.fees', 'Fees'))}</dt><dd class="t-num">${sign(-res.fees)}</dd>
+        <dt class="t-body">${esc(S('app.positions.result.drift', 'Price drift'))}</dt><dd class="t-num">${sign(res.drift)}</dd></dl>${legLine(L)}${legLine(Sx)}</div>
+      <div class="stack gap-16"><h3 class="t-h3">${esc(S('app.positions.hours.title', 'Paid hours'))}</h3><p class="t-small">${esc(S('app.positions.hours.est', ''))}</p>
+        <dl class="kv">${hrsEst.length ? hrsEst.map((h) => `<dt class="t-body">${esc(S('app.positions.hours.row', '{time} UTC', { time: PX.clock(h.ts).replace(' UTC', '') }))}</dt><dd class="t-num${h.usd < 0 ? ' c-dn' : ''}">${sign(+h.usd)}</dd>`).join('') : `<dt class="t-small">${esc(S('app.empty.history', ''))}</dt><dd></dd>`}</dl></div></div></td>`;
+    r.after(tr); r.classList.add('open'); r.setAttribute('aria-expanded', 'true');
+  }
+  function otherHtml(other) {
+    const cols = narrow() ? [{ k: 'm', t: esc(S('app.positions.col.market', 'Market')) }, { k: 'a', t: esc(S('app.positions.close_short', 'Close')), a: 'end', w: 'w-act' }]
+      : [{ k: 'm', t: esc(S('app.positions.col.market', 'Market')) }, { k: 'v', t: esc(S('app.positions.col.value', 'Value')), a: 'end', w: 'w-pb' }, { k: 'f', t: esc(S('app.positions.col.funding', 'Funding since open')), a: 'end', w: 'w-fig' }, { k: 'a', t: esc(S('app.positions.close_short', 'Close')), a: 'end', w: 'w-act' }];
+    const row = (p) => { const one = p.hl ? 'hl' : 'lt', g = p[one], idx = POS.indexOf(p);
+      const act = p.key && byKey()[p.key] ? `<button class="btn btn--row" type="button" data-btn="row" data-close="${idx}">${esc(S('app.positions.close_' + one, one === 'hl' ? 'Close on Hyperliquid' : 'Close on Lighter'))}</button>`
+        : `<a class="btn btn--row" data-btn="row" href="${tradeUrl(one, p)}" target="_blank" rel="noopener">${esc(S('app.positions.close_' + one, one === 'hl' ? 'Close on Hyperliquid' : 'Close on Lighter'))}</a>`;
+      const cell = { m: `<td data-col="m"><span class="mkt">${coin(p)}<span class="nm"><span class="row gap-8"><span class="t-name">${label(p)}</span>${dex(p)}</span><span class="row gap-8">${tag(g.side)}<span class="dotline t-small">${dot('warn')}<span>${esc(S('app.positions.single', 'Not hedged'))}</span></span></span></span></span></td>`,
+        v: `<td data-col="v" class="r"><span class="fig"><span class="t-num">${usd(+g.value || 0)}</span><span class="t-nums${(+g.upnl || 0) < 0 ? ' c-dn' : ''}">${sign(+g.upnl || 0)}</span></span></td>`,
+        f: `<td data-col="f" class="r"><span class="t-num">${g.funding_usd != null ? sign(+g.funding_usd) : '—'}</span></td>`, a: `<td data-col="a" class="r">${act}</td>` };
+      return `<tr>${cols.map((c) => cell[c.k]).join('')}</tr>`; };
+    return `<section class="boardp"><div class="boardp__h"><div class="tabs"><span class="tab" aria-selected="true">${esc(S('app.positions.other.title', 'Other positions on these accounts · {n}', { n: other.length }))}</span></div></div>
+      <div class="boardp__f" style="box-shadow:none"><span class="t-small">${esc(S('app.positions.other.note', ''))}</span></div><div class="board board--o"><table class="tbl tbl--fixed" data-table>${TH(cols)}<tbody>${page('o', other, O_PAGE).map(row).join('')}</tbody></table></div>
+      <div class="boardp__f"><span></span>${pagerHtml('o')}</div></section>`;
+  }
+
+  // ---- presets: tabs of presets, the editor (every field a labelled group), save / make main / delete -------------------------------
+  function defaultPreset() {
+    const R = (ST && ST.rules) || {};
+    return { id: null, name: S('app.presets.default_name', 'My preset'), main: true, size_usd: 1000, leverage: 2, threshold: { kind: 'pct', value: R.fire_net ?? 0.005 }, max_payback_h: R.max_payback_h ?? 12, stop_on_flip: true, hold_h: 0, classes: ['crypto', 'stock', 'commodity', 'fx'], coins: [] };
+  }
+  function fillPresets() {
+    const el = $('#prBody'); if (!el) return;
+    if (signedIn() && PRESETS == null) { el.innerHTML = `<div class="editor"><span class="sk sk--fig" data-skeleton></span><span class="sk" data-skeleton></span><span class="sk" data-skeleton></span><p class="t-small">${esc(S('app.empty.loading', ''))}</p></div>`; return; }
+    const list = signedIn() ? PRESETS : [];
+    if (!ED) {
+      const cur = list.find((p) => p.id === sel) || main();
+      ED = cur ? JSON.parse(JSON.stringify(cur)) : defaultPreset();
+      if (!ED.threshold) ED.threshold = { kind: 'pct', value: 0.005 };
+      sel = ED.id;
+    }
+    const n = list.length, max = (ME && ME.limits && ME.limits.presets) || 10;
+    const newTier = n >= 5 ? 'whale' : n >= 1 ? 'holder' : null;
+    const tabs = (list.length ? list : [ED]).map((p) => `<button class="tab" type="button" data-btn="tab" aria-selected="${p.id === ED.id}" data-sel="${esc(p.id ?? '')}">${p.main ? `<span class="lidot" title="${esc(S('app.presets.main', 'Main'))}">${dot('acc')}</span>` : ''}${esc(p.name || S('app.presets.default_name', 'My preset'))}${p.main && String(p.name || '').trim().toLowerCase() !== String(S('app.presets.main', 'Main')).toLowerCase() ? `<span class="t-label">${esc(S('app.presets.main', 'Main'))}</span>` : ''}</button>`).join('')
+      + (ED.id == null && list.length ? `<button class="tab" type="button" data-btn="tab" aria-selected="true">${esc(ED.name || S('app.presets.new', '+ New'))}</button>` : '')
+      + `<button class="tab" type="button" data-btn="tab" data-new ${signedIn() && n >= max ? 'disabled' : ''}>${esc(S('app.presets.new', '+ New'))}${newTier && gate() !== 'open' ? hb(newTier) : ''}</button>`;
+    const th = ED.threshold, sz = +ED.size_usd || 1000;
+    const thHelp = th.kind === 'usd' ? S('app.presets.threshold.help_pct', '= {pct}% / h on {size}', { pct: ((th.value / sz) * 100).toFixed(4), size: money(sz) })
+      : S('app.presets.threshold.help', '= {usd_h} / h on {size}', { usd_h: usd((th.value / 100) * sz), size: money(sz) });
+    const lev = [1, 2, 3, 5].map((x) => `<button type="button" data-btn="seg" role="radio" id="lev-${x}" aria-labelledby="prl-lev lev-${x}" aria-checked="${+ED.leverage === x}" tabindex="${+ED.leverage === x ? 0 : -1}" data-lev="${x}">${x}×</button>`).join('');
+    const chips = CLASSES.map(([k, id, fb]) => { const on = (ED.classes || []).includes(k); return `<button class="chip chip--pick" type="button" data-btn="chip" data-cls="${k}" aria-pressed="${on}"><span class="chip__ck">${on ? ic('check') : ''}</span>${esc(S(id, fb))}</button>`; }).join('');
+    const lev0 = +ED.leverage || 2, margin = money(Math.round(sz / lev0));
+    const thUsd = th.kind === 'usd' ? +th.value : (th.value / 100) * sz;
+    const matchN = ST ? ST.pairs.filter((q) => q.liquid && (ED.classes || []).includes(q.cls) && (q.net / 100) * sz >= thUsd && (q.payback_h == null || q.payback_h <= +ED.max_payback_h)).length : null;
+    const ownGate = gate() !== 'open' && tier() === 'free';
+    const field = (k, lb, val, help, unit, ext = '') => `<div class="grp" data-prox-group><label class="glabel" for="pr-${k}" id="prl-${k}" data-prox="label">${esc(lb)}</label>
+      <span class="field${ownGate && (k === 'th' || k === 'max_payback_h') ? ' field--off' : ''}" data-prox="control"><input class="num" type="text" inputmode="decimal" autocomplete="off" id="pr-${k}" data-k="${k}" value="${esc(val)}" aria-describedby="prh-${k} pre-${k}"${ownGate && (k === 'th' || k === 'max_payback_h') ? ' disabled' : ''}>${unit ? `<span class="unit">${unit}</span>` : ''}${ext}</span>
+      ${help ? `<span class="hint" id="prh-${k}" data-prox="hint">${esc(help)}</span>` : ''}<span class="hint hint--err" id="pre-${k}" data-prox="hint" hidden></span></div>`;
+    ED._bad = {};
+    el.innerHTML = `<div class="ptabs" role="group" aria-label="${esc(S('a11y.presets.tabs', 'Your presets'))}">${tabs}</div>
+      <div class="editor">
+        <div class="erow">
+          <div class="grp" data-prox-group><label class="glabel" for="pr-name" data-prox="label">${esc(S('app.presets.name.label', 'Name'))}</label><span class="field" data-prox="control"><input type="text" maxlength="24" data-k="name" id="pr-name" value="${esc(ED.name || '')}" placeholder="${esc(S('app.presets.name.placeholder', ''))}"></span></div>
+          ${field('size_usd', S('app.presets.size.label', 'Size per leg'), fmtIn('size_usd', sz), S('app.presets.size.help', ''), '')}
+        </div>
+        <div class="stack gap-16"><span class="t-ui" id="prl-lev">${esc(S('app.presets.leverage.label', 'Leverage'))}</span><span class="seg" role="radiogroup" aria-labelledby="prl-lev" style="align-self:flex-start">${lev}</span><p class="t-small">${esc(S('app.presets.leg_explain', '', { size: money(sz), margin, lev: lev0 }))}</p></div>
+        <div class="erow">
+          <div class="stack gap-16">${field('th', S('app.presets.threshold.label', 'Alert me when the gap is at least'), fmtIn('th', th.value), thHelp, esc(th.kind === 'usd' ? S('app.presets.threshold.unit_usd', '$ / h') : S('app.presets.threshold.unit_pct', '% / h')))}<button class="btn btn--row" type="button" data-btn="row" data-unit style="align-self:flex-start">${esc(th.kind === 'usd' ? S('app.presets.threshold.switch_pct', 'Set in % / h') : S('app.presets.threshold.switch_usd', 'Set in $ / h'))}</button></div>
+          ${field('max_payback_h', S('app.presets.payback.label', 'Max hours to cover fees'), fmtIn('max_payback_h', ED.max_payback_h), S('app.presets.payback.help', ''), esc(S('app.presets.unit_h', 'h')))}
+        </div>
+        ${ownGate ? `<p class="t-small row gap-12">${PX.badge('holder')}<span>${esc(S('app.presets.threshold.gate', ''))}</span></p>` : ''}
+        <div class="tgl-row"><div class="stack gap-8"><span class="t-ui tgl__t">${esc(S('app.presets.stop.label', 'Stop when the gap flips'))}<span class="tgl__b">${hb('whale')}</span></span><span class="t-small">${esc(S('app.presets.stop.help', ''))}</span></div><button class="switch" type="button" data-btn="switch" role="switch" aria-checked="${!!ED.stop_on_flip}" data-stop aria-label="${esc(S('app.presets.stop.label', 'Stop when the gap flips'))}"><span><i></i></span></button></div>
+        ${field('hold_h', S('app.presets.hold.label', 'Hold time'), fmtIn('hold_h', ED.hold_h), S('app.presets.hold.help', ''), esc(S('app.presets.unit_h', 'h')))}
+        <div class="stack gap-16"><span class="t-ui">${esc(S('app.presets.coins.label', 'Markets'))}</span><span class="t-small">${esc(S('app.presets.coins.help', ''))}</span><div class="chips" role="group" aria-label="${esc(S('a11y.presets.markets', 'Markets in this preset'))}">${chips}</div>${matchN != null ? `<span class="t-small">${esc(S('app.presets.match', '{n} markets match now', { n: matchN }))}</span>` : ''}</div>
+      </div>
+      <div class="efoot${signedIn() ? '' : ' efoot--out'}">${signedIn() ? full2(n, max) : `<span class="t-small efoot__msg">${esc(WS.status === 'unconfigured' ? S('app.signin.unconfigured', '') : S('app.presets.signin_to_save', ''))}</span>`}<span class="efoot__sp"></span>
+        ${signedIn() && ED.id && n > 1 ? `<button class="btn btn--bare" type="button" data-btn="bare" data-del>${esc(S('app.presets.delete', 'Delete preset'))}</button>` : ''}
+        ${signedIn() && ED.id && !ED.main ? `<button class="btn btn--secondary" type="button" data-btn="secondary" data-main>${esc(S('app.presets.make_main', 'Make main'))}</button>` : ''}
+        ${signedIn() ? `<button class="btn btn--primary" type="button" data-btn="primary" data-save>${esc(S('app.presets.save', 'Save preset'))}</button>` : WS.status === 'unconfigured' ? '' : `<button class="btn btn--primary" type="button" data-btn="primary" data-signin>${esc(S('app.signin.button', 'Sign in'))}</button>`}</div>
+      <div class="boardp__f" id="prMsgRow" hidden><span class="t-small" id="prMsg" role="status">${esc('')}</span></div>`;
+    bindPresets(el);
+    fillPrLive();
+  }
+  const full2 = (n, max) => (signedIn() ? `<span class="t-small">${esc(S('app.presets.count', '{n} of {max} presets', { n, max }))}${gate() === 'open' ? '' : ' · ' + esc(S('app.presets.limit_note', ''))}</span>` : '');
+  const parseNum = (v) => { let t = String(v ?? '').trim().replace(/^\$/, ''); t = /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) ? t.replace(/,/g, '') : t.replace(',', '.'); return /^\d+(\.\d+)?$|^\.\d+$/.test(t) ? +t : NaN; };
+  const valid = (k, n) => isFinite(n) && (k === 'size_usd' ? n >= 10 : k === 'max_payback_h' ? n >= 0.5 : n >= 0);
+  const fmtIn = (k, v) => { v = +v || 0; return k === 'size_usd' ? '$' + Math.round(v).toLocaleString('en-US') : k === 'th' ? (ED.threshold.kind === 'usd' ? v.toFixed(2) : v.toFixed(4)) : String(+v.toFixed(2)); };
+  const badText = (k) => S('app.presets.invalid.' + k, S('app.presets.invalid.default', 'Enter a number, like 0.005.'));
+  function bindPresets(el) {
+    const touch = () => { ED._touched = true; };
+    $$('input[data-k]', el).forEach((i) => i.addEventListener('input', () => {
+      touch(); const k = i.dataset.k, v = i.value;
+      if (k === 'name') { ED.name = v; if (v.trim()) { i.closest('.field').classList.remove('field--err'); i.removeAttribute('aria-invalid'); } return; }
+      const n = parseNum(v), bad = !valid(k, n);
+      i.closest('.field').classList.toggle('field--err', bad); if (bad) i.setAttribute('aria-invalid', 'true'); else i.removeAttribute('aria-invalid');
+      ED._bad = ED._bad || {}; if (bad) ED._bad[k] = true; else delete ED._bad[k];
+      if (!bad) { if (k === 'th') ED.threshold.value = n; else ED[k] = n; }
+      const fe = $('#pre-' + k); if (fe) { fe.textContent = bad ? badText(k) : ''; fe.hidden = !bad; }
+      const sv0 = $('#prBody [data-save]'); if (sv0) sv0.disabled = !!Object.keys(ED._bad).length;
+      if (!bad && (k === 'th' || k === 'size_usd')) { const th = ED.threshold, sz = +ED.size_usd || 1000; const h = $('#prh-th'); if (h) h.textContent = th.kind === 'usd' ? S('app.presets.threshold.help_pct', '= {pct}% / h on {size}', { pct: ((th.value / sz) * 100).toFixed(4), size: money(sz) }) : S('app.presets.threshold.help', '= {usd_h} / h on {size}', { usd_h: usd((th.value / 100) * sz), size: money(sz) }); }
+      fillPrLive();
+    }));
+    $$('[data-lev]', el).forEach((b) => b.addEventListener('click', () => { touch(); ED.leverage = +b.dataset.lev; fillPresets(); const nb2 = $('#prBody [data-lev="' + ED.leverage + '"]'); if (nb2) nb2.focus(); }));
+    const segEl = $('.seg[role=radiogroup]', el); if (segEl) segEl.addEventListener('keydown', (e) => {
+      const ks = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }; if (!(e.key in ks)) return; e.preventDefault();
+      const L4 = [1, 2, 3, 5], i = Math.max(0, L4.indexOf(+ED.leverage)); touch(); ED.leverage = L4[(i + ks[e.key] + 4) % 4]; fillPresets(); const nb2 = $('#prBody [data-lev="' + ED.leverage + '"]'); if (nb2) nb2.focus(); });
+    $$('[data-cls]', el).forEach((b) => b.addEventListener('click', () => { touch(); const c = b.dataset.cls; const s = new Set(ED.classes || []); s.has(c) ? s.delete(c) : s.add(c); ED.classes = CLASSES.map(([k]) => k).filter((k) => s.has(k)); fillPresets(); }));
+    const st = $('[data-stop]', el); if (st) st.addEventListener('click', () => { touch(); ED.stop_on_flip = !ED.stop_on_flip; st.setAttribute('aria-checked', String(ED.stop_on_flip)); });
+    const un = $('[data-unit]', el); if (un) un.addEventListener('click', () => {
+      touch(); const sz = +ED.size_usd || 1000, th = ED.threshold;
+      if (th.kind === 'usd') { th.kind = 'pct'; th.value = +((th.value / sz) * 100).toFixed(6); } else { th.kind = 'usd'; th.value = +((th.value / 100) * sz).toFixed(4); }
+      fillPresets();
+    });
+    $$('[data-sel]', el).forEach((b) => b.addEventListener('click', () => { if (!signedIn()) return; sel = b.dataset.sel || null; ED = null; fillPresets(); }));
+    const nw = $('[data-new]', el); if (nw) nw.addEventListener('click', () => { if (!signedIn()) { signIn(); return; } ED = { ...defaultPreset(), main: false, name: '' }; sel = null; fillPresets(); });
+    const sv = $('[data-save]', el); if (sv) sv.addEventListener('click', savePreset);
+    const mn = $('[data-main]', el); if (mn) mn.addEventListener('click', async () => { try { await W.call('/api/me/presets/' + encodeURIComponent(ED.id) + '/main', { method: 'POST' }); await reloadPresets(ED.id); } catch (e) { prMsg(errText(e), true); } });
+    const dl = $('[data-del]', el); if (dl) dl.addEventListener('click', () => {
+      PXT.show(`<h2 class="t-h3">${esc(S('app.presets.delete', 'Delete preset'))}</h2>`, `<p class="t-body">${esc(S('app.presets.delete_confirm', "Delete {name}? This can't be undone.", { name: ED.name || '' }))}</p>
+        <div class="acts"><button class="btn btn--secondary" type="button" data-btn="secondary" data-no>${esc(S('app.positions.auto.cancel', 'Cancel'))}</button><button class="btn btn--danger" type="button" data-btn="danger" data-go>${esc(S('app.presets.delete', 'Delete preset'))}</button></div>`);
+      $('#dlg [data-no]').addEventListener('click', () => $('#dlg').close());
+      $('#dlg [data-go]').addEventListener('click', async () => { $('#dlg').close(); try { await W.call('/api/me/presets/' + encodeURIComponent(ED.id), { method: 'DELETE' }); await reloadPresets(null); } catch (e) { prMsg(errText(e), true); } });
+    });
+  }
+  async function savePreset() {
+    if (ED._bad && Object.keys(ED._bad).length) { prMsg(badText(Object.keys(ED._bad)[0]), true); return; }
+    // a preset needs a name: the field says so (no silent «My preset»)
+    const nmI = $('#pr-name'); if (!(ED.name || '').trim()) { if (nmI) { nmI.closest('.field').classList.add('field--err'); nmI.setAttribute('aria-invalid', 'true'); nmI.focus(); } prMsg(S('app.presets.invalid.name', 'Name: required.'), true); return; }
+    if (nmI) { nmI.closest('.field').classList.remove('field--err'); nmI.removeAttribute('aria-invalid'); }
+    const body = { name: (ED.name || '').trim() || S('app.presets.default_name', 'My preset'), size_usd: +ED.size_usd, leverage: +ED.leverage, threshold: { kind: ED.threshold.kind, value: +ED.threshold.value },
+      max_payback_h: +ED.max_payback_h, stop_on_flip: !!ED.stop_on_flip, hold_h: +ED.hold_h || 0, classes: ED.classes || [], coins: ED.coins || [] };
+    try {
+      const r = ED.id ? await W.call('/api/me/presets/' + encodeURIComponent(ED.id), { method: 'PUT', body }) : await W.call('/api/me/presets', { method: 'POST', body });
+      await reloadPresets((r && r.id) || ED.id);
+      // the engine caps the alert level: when it saved less than was typed, say so (never a silent change)
+      const sv = PRESETS.find((x) => x.id === ((r && r.id) || sel)); const got = sv && sv.threshold ? +sv.threshold.value : null;
+      if (got != null && isFinite(got) && got < body.threshold.value - 1e-9) { const u = sv.threshold.kind === 'usd' ? '$' + got.toFixed(2) + ' / h' : got.toFixed(4) + '% / h'; prMsg(S('app.presets.clamped', 'Saved. The alert level is capped at {value}.', { value: u }), false, true); toast(S('app.presets.saved', 'Saved')); return; }
+      prMsg(S('app.presets.saved', 'Saved'), false, true); toast(S('app.presets.saved', 'Saved'));
+    } catch (e) { prMsg(errText(e), true); }
+  }
+  async function reloadPresets(keep) {
+    try { const p = await W.call('/api/me/presets'); PRESETS = Array.isArray(p) ? p : (p && p.presets) || []; } catch { /* keep the old list */ }
+    sel = keep && PRESETS.some((p) => p.id === keep) ? keep : main() ? main().id : null; ED = null;
+    fillPresets(); renderSide(); renderTop(); fillAlerts(false);
+  }
+  function prMsg(t, err, ok) {
+    const m = $('#prMsg'); if (!m) return;
+    const row = $('#prMsgRow'); if (row) row.hidden = !t;
+    m.textContent = t; m.className = 't-small' + (err ? ' c-dn' : ok ? ' c-up' : '');
+    m.setAttribute('role', err ? 'alert' : 'status');
+    if (ok) PX.say(S('a11y.presets.saved', 'Preset saved'));
+  }
+  function errText(e) {
+    if (e && e.status === 403 && e.body && e.body.error === 'tier') return S('app.errors.tier_feature', 'This needs {tier}. See tiers.', { tier: PX.TIER_NAME[e.body.need] || 'Holder' });
+    if (e && e.status === 401) return W.dev ? S('app.errors.dev_session', '') : S('app.errors.session', '');
+    if (e && (e.status === 404 || e.status === 501 || e.status === 503)) return S('app.errors.soon', '');
+    return S('app.errors.generic', 'Something went wrong. Try again.');
+  }
+
+  // ---- telegram: connect → open the bot → linked; a preview of an alert; Holder gate; the bot unavailable = a warn line, Connect off ---
+  let tgLink = null, tgPoll = null;
+  function fillTelegram() {
+    const panel = $('#tgp'); if (!panel) return;
+    const linked = TGS && TGS.linked;
+    const off = !!(CFG.features && CFG.features.telegram === false);
+    const stepN = off || !signedIn() ? 0 : linked ? 3 : tgLink ? 2 : 1;
+    const step = (i, t) => `<div class="tstep${off ? ' off' : stepN > i ? ' done' : stepN === i ? ' now' : ''}"><span class="t-label">${String(i).padStart(2, '0')}</span><span class="t-ui">${esc(t)}</span></div>`;
+    const bot = (tgLink && (tgLink.link.match(/t\.me\/([^?/]+)/) || [])[1]) || (TGS && TGS.bot) || (CFG && CFG.tg_bot) || '';
+    let body = '';
+    if (off) body = `<div class="banner" role="status"><div class="stack gap-8"><span class="t-ui">${esc(S('app.telegram.unavailable_title', 'Telegram alerts are paused'))}</span><span class="t-small">${esc(S('app.telegram.unavailable', "The Telegram bot can't be reached right now. Every alert still shows up here on the site."))}</span></div></div><div class="acts"><button class="btn btn--primary" type="button" data-btn="primary" disabled>${esc(S('app.telegram.connect', 'Connect'))}</button></div>`;
+    else if (!signedIn()) body = `<p class="t-body c-2">${esc(WS.status === 'unconfigured' ? S('app.signin.unconfigured', '') : S('app.signin.why', ''))}</p>${WS.status === 'unconfigured' ? '' : `<div class="acts"><button class="btn btn--primary" type="button" data-btn="primary" data-signin>${esc(S('app.signin.button', 'Sign in'))}</button></div>`}`;
+    else if (linked) body = `<div class="tgl-row"><span class="t-body">${esc(S('app.telegram.linked', 'Linked to @{username}', { username: TGS.username || '' }))}</span><button class="btn btn--row" type="button" data-btn="row" data-unlink>${esc(S('app.telegram.not_me', 'Not your chat · Unlink'))}</button></div><p class="t-small">${esc(S('app.telegram.one_chat', ''))}</p>`;
+    else if (tgLink) body = `<p class="t-body">${esc(S('app.telegram.step', ''))}</p><div class="acts"><a class="btn btn--primary" data-btn="primary" href="${esc(tgLink.link)}" target="_blank" rel="noopener">${esc(bot ? S('app.telegram.open_bot', 'Open @{bot}', { bot }) : S('app.telegram.steps.2', 'Open the bot and press Start'))}</a><span class="dotline t-small"><span class="lidot">${dot('acc', true)}</span><span>${esc(S('app.telegram.waiting', 'Waiting for Telegram…'))}</span></span></div>`;
+    else body = `<div class="acts"><button class="btn btn--primary" type="button" data-btn="primary" data-link>${esc(S('app.telegram.connect', 'Connect'))}</button></div>`;
+    const top = openAlerts().find((a) => hasGap(alertNet(a)));
+    const kvs = (a) => a ? `<dt class="t-body">${venue('hl', 1)}<span>Hyperliquid</span></dt><dd class="t-num">${esc(pct(a.last_f_hl ?? a.f_hl))}</dd><dt class="t-body">${venue('lt', 1)}<span>Lighter</span></dt><dd class="t-num">${esc(pct(a.last_f_lt ?? a.f_lt))}</dd>
+        <dt class="t-body">${esc(S('landing2.alert.row.net', 'Gap'))}</dt><dd class="t-num ${PX.gc(alertUsd(a))}">${esc(S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(alertUsd(a)) }))}</dd>`
+      : `<dt class="t-body">${venue('hl', 1)}<span>Hyperliquid</span></dt><dd class="t-num"><span class="sk sk--txt" data-skeleton>&nbsp;</span></dd><dt class="t-body">${venue('lt', 1)}<span>Lighter</span></dt><dd class="t-num"><span class="sk sk--txt" data-skeleton>&nbsp;</span></dd>
+        <dt class="t-body">${esc(S('landing2.alert.row.net', 'Gap'))}</dt><dd class="t-num"><span class="sk sk--txt" data-skeleton>&nbsp;</span></dd>`;
+    const prev = top || !AL ? `<div class="tgprev" data-ctx="card"><span class="t-small">${esc(S('app.telegram.preview', "Here's what an alert looks like"))}</span>
+      <div class="row gap-12">${top ? coin(top, 'card') : '<span class="sk sk--card" data-skeleton></span>'}<div class="stack gap-12"><span class="t-name">${top ? esc(S('tg.alert', '{sym}', { sym: PX.labelText(top) }).split('\n')[0]) : '<span class="sk sk--txt" data-skeleton>&nbsp;</span>'}</span>${top ? legs(top.long) : '<span class="sk sk--legs" data-skeleton></span>'}</div></div>
+      <dl class="kv">${kvs(top)}</dl>
+      <span class="btn btn--secondary" data-btn="secondary" aria-hidden="true">${esc(S('tg.alert.button', 'Trade it on Hyduo'))}</span></div>` : '';
+    panel.innerHTML = `<div class="panelx__h"><p class="t-body c-2">${esc(S('app.telegram.sub', ''))}</p>${PX.badge('holder')}</div>
+      <div class="tsteps${off ? ' tsteps--off' : ''}">${step(1, S('app.telegram.steps.1', 'Press Connect'))}${step(2, S('app.telegram.steps.2', 'Open the bot and press Start'))}${step(3, linked ? S('app.telegram.linked', 'Linked to @{username}', { username: TGS.username || '' }) : tgLink ? S('app.telegram.waiting', 'Waiting for Telegram…') : S('app.telegram.steps.3', 'Alerts land in your chat'))}</div>
+      ${body}<p class="t-small" id="tgMsg" role="status" hidden></p>${prev}<p class="t-small">${esc(S('app.telegram.never_dm', ''))}</p>`;
+    const lk = $('[data-link]', panel); if (lk) lk.addEventListener('click', linkTg);
+    const ul = $('[data-unlink]', panel); if (ul) ul.addEventListener('click', async () => {
+      try { await W.call('/api/me/telegram', { method: 'DELETE' }); TGS = { ...(TGS || {}), linked: false, username: null }; fillTelegram(); tgMsg(S('app.telegram.unlinked', 'Telegram unlinked.')); } catch (e) { tgMsg(errText(e), true); }
+    });
+  }
+  function tgMsg(t, err) { const m = $('#tgMsg'); if (m) { m.textContent = t; m.hidden = !t; m.className = 't-small' + (err ? ' c-dn' : ''); } }
+  async function linkTg() {
+    try {
+      tgLink = await W.call('/api/me/telegram', { method: 'POST' });
+      if (!tgLink || !tgLink.link) throw Object.assign(new Error('no link'), { status: 500 });
+      fillTelegram();
+      const until = Date.now() + (tgLink.expires_in || 900) * 1000;
+      clearInterval(tgPoll);
+      tgPoll = setInterval(async () => {
+        if (Date.now() > until) { clearInterval(tgPoll); tgLink = null; fillTelegram(); tgMsg(S('app.errors.tg_expired', ''), true); return; }
+        try { const s = await W.call('/api/me/telegram'); if (s && s.linked) { clearInterval(tgPoll); tgLink = null; TGS = s; fillTelegram(); fillStrips(); } } catch { /* keep waiting */ }
+      }, 4000);
+    } catch (e) {
+      tgLink = null; fillTelegram();
+      if (e.status === 403 && e.body && e.body.error === 'tier') tgMsg(S('app.telegram.gate', ''), true);
+      else if (e.status === 503 || e.status === 404 || e.status === 501) tgMsg(S('app.telegram.unavailable', ''), true);
+      else tgMsg(errText(e), true);
+    }
+  }
+
+  // ---- settings: wallet (the full address), one-click keys (status + what the keys can and can't do, once), funds, tier, telegram ---------
+  function fillSettings() {
+    const el = $('#settings'); if (!el) return;
+    const g = gate(), tr = tier();
+    const sec = (title, inner, id) => `<section class="panelx"${id ? ` id="${id}"` : ''}><h2 class="t-h3">${esc(title)}</h2>${inner}</section>`;
+    const wallet = signedIn()
+      ? `<div class="stack gap-8"><span class="t-small">${esc(S('app.settings.wallet.address', 'Signed in as {address}', { address: '' }).trim())}</span><span class="t-num addr--full">${esc(WS.address || '')}</span></div><div class="acts"><button class="btn btn--secondary" type="button" data-btn="secondary" data-out>${esc(S('app.settings.signout', 'Sign out'))}</button></div>`
+      : WS.status === 'unconfigured' ? `<p class="t-body c-2">${esc(S('app.signin.unconfigured', ''))}</p>`
+      : `<p class="t-body c-2">${esc(S('app.signin.why', ''))}</p><div class="acts"><button class="btn btn--primary" type="button" data-btn="primary" data-signin>${esc(S('app.signin.button', 'Sign in'))}</button></div>`;
+    const tierRows = g === 'open' ? `<div class="row gap-12">${tierChip(false)}</div><p class="t-small">${esc(S('app.tier.open', ''))}</p>`
+      : `<div class="row gap-12">${PX.chipFor(tr)}</div>` + (ME && ME.value_usd != null ? `<p class="t-body">${esc(S('app.tier.value', '{value} held at the 7-day average', { value: usd(ME.value_usd) }))}</p>` : '')
+        + (ME && ME.next && ME.next.need_usd != null ? `<p class="t-small">${esc(S('app.tier.next', '{need} more to reach {tier}', { need: usd(ME.next.need_usd), tier: PX.TIER_NAME[ME.next.tier] || '' }))}</p>` : '');
+    const linkRow = (v, id) => `<dt class="t-body">${venue(v, 1)}<span>${esc(S(id, VN[v]))}</span>${v === 'lt' ? '<span class="t-small" id="fLt" hidden></span>' : ''}</dt><dd><a class="btn btn--row" data-btn="row" href="${v === 'hl' ? 'https://app.hyperliquid.xyz/portfolio' : 'https://app.lighter.xyz/portfolio'}" target="_blank" rel="noopener" aria-label="${esc(S('a11y.funds.' + v, VN[v]))}">${ic('ext')}</a></dd>`;
+    const tgOff = !!(CFG.features && CFG.features.telegram === false);
+    el.innerHTML = sec(S('app.settings.wallet.title', 'Wallet'), wallet)
+      + (signedIn() && CFG.features && CFG.features.oneclick ? sec(S('app.settings.keys.title', 'One-click keys'), `<div class="panelx__h"><p class="t-body c-2">${esc(S('app.settings.keys.body', ''))}</p>${gate() === 'open' ? hb('whale') : PX.badge('whale')}</div>
+        <dl class="kv kv--mid"><dt class="t-body">${venue('hl', 1)}<span>${esc(S('app.settings.keys.hl', 'Hyperliquid key'))}</span></dt><dd class="dotline t-small" id="kHl">…</dd><dt class="t-body">${venue('lt', 1)}<span>${esc(S('app.settings.keys.lt', 'Lighter key'))}</span></dt><dd class="dotline t-small" id="kLt">…</dd></dl>
+        <ul class="rsn"><li><span class="lidot t-small">${dot('')}</span><span class="t-small">${esc(S('app.setup.can', ''))}</span></li><li><span class="lidot t-small">${dot('dn')}</span><span class="t-small">${esc(S('app.setup.cant_hl', ''))}</span></li><li><span class="lidot t-small">${dot('dn')}</span><span class="t-small">${esc(S('app.setup.cant_lt', ''))}</span></li></ul>
+        <div class="acts"><button class="btn btn--primary" type="button" data-btn="primary" id="kOn" hidden>${esc(S('app.setup.title', 'Turn on one click'))}</button><button class="btn btn--bare" type="button" data-btn="bare" id="kRm">${esc(S('app.settings.keys.remove', 'Remove keys from this browser'))}</button></div><p class="t-small" id="kMsg"></p>`, 'keys') : '')
+      + sec(S('app.settings.funds.title', 'Funds'), `<p class="t-body c-2">${esc(S('app.settings.funds.body', ''))}</p><dl class="kv kv--mid">${linkRow('hl', 'app.settings.funds.hl')}${linkRow('lt', 'app.settings.funds.lt')}</dl>`)
+      + sec(S('app.settings.tier.title', 'Tier'), tierRows + `<a class="t-ui lnk" href="/token" style="align-self:flex-start">${esc(S('app.tier.cta', 'See tiers'))}<span class="ar" aria-hidden="true">→</span></a>`)
+      + sec(S('app.settings.telegram.title', 'Telegram'), `<p class="t-body c-2">${esc(tgOff ? S('app.telegram.unavailable', '') : TGS && TGS.linked ? S('app.telegram.linked', '', { username: TGS.username || '' }) : S('app.telegram.card', ''))}</p><a class="btn btn--secondary" data-btn="secondary" href="/app/telegram" data-view="telegram" style="align-self:flex-start">${esc(S('app.telegram.title', 'Telegram'))}</a>`);
+    const o = $('[data-out]', el); if (o) o.addEventListener('click', () => W.signOut());
+    if ($('#keys')) keysBlock();
+    ltAccount();
+  }
+  async function ltAccount() {
+    const el = $('#fLt'); if (!el || !signedIn() || W.dev) return;
+    try {
+      const r = await fetch('https://mainnet.zklighter.elliot.ai/api/v1/accountsByL1Address?l1_address=' + encodeURIComponent(WS.address), { signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
+      const d = await r.json().catch(() => ({}));
+      const none = d && (d.code === 21100 || (Array.isArray(d.sub_accounts) && !d.sub_accounts.length));
+      if (none && $('#fLt')) { $('#fLt').textContent = S('app.settings.funds.lt_none', ''); $('#fLt').hidden = false; }
+    } catch { /* unknown: stay quiet */ }
+  }
+  async function keysBlock() {
+    const on = S('app.settings.keys.on', 'Active'), off = S('app.settings.keys.off', 'Not set');
+    const st1 = (ok) => `${dot(ok ? '' : 'warn')}<span>${esc(ok ? on : off)}</span>`;
+    const put2 = (st) => { if (!$('#kHl')) return; $('#kHl').innerHTML = st1(st && st.hl && st.hl.ready); $('#kLt').innerHTML = st1(st && st.lt && st.lt.ready); $('#kRm').disabled = !(st && ((st.hl && st.hl.ready) || (st.lt && st.lt.ready)));
+      $('#kOn').hidden = !!(st && st.ready); $('#kRm').hidden = !$('#kOn').hidden && $('#kRm').disabled;
+      if (st && st.ready) store.set('px.oc.ready.' + WS.address, 1); };
+    $('#kOn').addEventListener('click', async () => {
+      const b = $('#kOn'); b.disabled = true;
+      try { const ok = await PXT.setup(); if (ok) { $('#dlg').close(); $('#kMsg').textContent = S('app.setup.done', ''); toast(S('app.setup.done', '')); } } finally { b.disabled = false; }
+      put2(await PXT.keys(WS.address).catch(() => null)); fillStrips();
+    });
+    try { put2(await PXT.keys(WS.address)); } catch { put2(null); }
+    $('#kRm').addEventListener('click', () => {
+      PXT.show(`<h2 class="t-h3">${esc(S('app.settings.keys.remove_title', 'Remove keys from this browser'))}</h2>`,
+        `<p class="t-body">${esc(S('app.settings.keys.remove_body', ''))}</p><div class="acts"><button class="btn btn--secondary" type="button" data-btn="secondary" data-no>${esc(S('app.positions.auto.cancel', 'Cancel'))}</button><button class="btn btn--danger" type="button" data-btn="danger" data-go>${esc(S('app.settings.keys.remove_confirm', 'Remove keys'))}</button></div>`);
+      $('#dlg [data-no]').addEventListener('click', () => $('#dlg').close());
+      $('#dlg [data-go]').addEventListener('click', async () => {
+        try { await PXT.forget(WS.address); $('#dlg').close();
+          $('#kMsg').innerHTML = `${esc(S('app.settings.keys.removed', ''))} <a class="lnk" href="https://app.hyperliquid.xyz/API" target="_blank" rel="noopener">${esc(S('app.settings.keys.revoke_hl', ''))}</a> · <a class="lnk" href="https://app.lighter.xyz/" target="_blank" rel="noopener">${esc(S('app.settings.keys.revoke_lt', ''))}</a>`;
+          toast(S('app.settings.keys.removed', '').split('.')[0] + '.');
+          put2(await PXT.keys(WS.address).catch(() => null));
+        } catch { $('#dlg').close(); $('#kMsg').textContent = S('app.errors.generic', ''); }
+      });
+    });
+  }
+
+  // ---- all markets: class filters with counts, «Liquid only», search (filters in place), fixed table, pager -----------------------------
+  // the two rate columns carry the exchange's mark; the name is in the tip and the accessible name (hover / tap on the head)
+  const vHead = (v) => { const t = S(v === 'hl' ? 'app.alerts.detail.hl' : 'app.alerts.detail.lt', VN[v] + ' 1h'); return `<span class="vhead" data-tip="${esc(t)}" role="img" aria-label="${esc(t)}">${venue(v, 1)}<span aria-hidden="true">1h</span></span>`; };
+  const pairCols = () => narrow()
+    ? [{ k: 'm', t: esc(S('pairs.col.market', 'Market')) }, { k: 'g', t: sortHead(esc(S('pairs.col.net', 'Gap / h'))), a: 'end', w: 'w-fig', x: 'aria-sort="descending"' }]
+    : !roomy() ? [{ k: 'm', t: esc(S('pairs.col.market', 'Market')) }, { k: 'h', t: vHead('hl'), a: 'end', w: 'w-rate' }, { k: 'l', t: vHead('lt'), a: 'end', w: 'w-rate' }, { k: 'g', t: sortHead(esc(S('pairs.col.net', 'Gap / h'))), a: 'end', w: 'w-fig', x: 'aria-sort="descending"' }]
+    : [{ k: 'm', t: esc(S('pairs.col.market', 'Market')) }, { k: 'x', t: esc(S('pairs.col.lev', 'Max ×')), a: 'end', w: 'w-lev' }, { k: 'h', t: vHead('hl'), a: 'end', w: 'w-rate' },
+      { k: 'l', t: vHead('lt'), a: 'end', w: 'w-rate' }, { k: 'g', t: sortHead(esc(S('pairs.col.net', 'Gap / h'))), a: 'end', w: 'w-fig', x: 'aria-sort="descending"' }, { k: 'p', t: esc(S('pairs.col.payback', 'Fees covered')), a: 'end', w: 'w-pb' }];
+  const PCLS = [['all', 'pairs.filter.all', 'All'], ['crypto', 'pairs.filter.crypto', 'Crypto'], ['stock', 'pairs.filter.stocks', 'Stocks'], ['commodity', 'pairs.filter.commodities', 'Commodities'], ['fx', 'pairs.filter.fx', 'Indices & FX']];
+  function pairsHtml() {
+    const chips = PCLS.map(([k, id, fb]) => `<button type="button" data-btn="seg" aria-pressed="${pairsCls === k}" data-pc="${k}"><span data-pl="${k}">${esc(k === 'all' && pairsLiquid ? S('pairs.filter.all_liquid', 'All · {n} liquid', { n: '\u2007\u2007\u2007' }) : S(id, fb))}</span>${k === 'all' && pairsLiquid ? '' : ' '}<span class="t-nums" data-pn="${k}"></span></button>`).join('');
+    return `<section class="boardp pv"><div class="filters"><div class="seg filters__cls" role="group">${chips}</div>
+        <span class="liq"><button class="switch" type="button" data-btn="switch" role="switch" aria-checked="${pairsLiquid}" id="pLiq" aria-label="${esc(S('pairs.filter.liquid', 'Liquid only'))}"><span><i></i></span></button><span class="t-ui" data-tip="${esc(S('pairs.filter.liquid_help', ''))}">${esc(S('pairs.filter.liquid', 'Liquid only'))}</span></span>
+        <div class="grp" data-prox-group><label class="field" data-prox="control">${ic('search')}<input type="search" id="pQ" placeholder="${esc(S('pairs.search', 'Search markets'))}" value="${esc(pairsQ)}" aria-label="${esc(S('pairs.search', 'Search markets'))}"></label></div></div>
+      <div class="board board--p" id="pBox" role="region" aria-label="${esc(S('nav.pairs', 'All markets'))}"><table class="tbl tbl--fixed" data-table data-live id="pT" aria-label="${esc(S('nav.pairs', 'All markets'))}">${TH(pairCols())}<tbody id="pRows">${skRows(pairCols(), P_PAGE)}</tbody></table></div>
+      <div class="boardp__f"><span class="t-small">${esc(S('pairs.filter.liquid_help', ''))}</span>${pagerHtml('p')}</div></section>`;
+  }
+  function bindPairs() {
+    $$('[data-pc]').forEach((b) => b.addEventListener('click', () => { pairsCls = b.dataset.pc; $$('[data-pc]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); PG.p = 0; fillPairs(); }));
+    $('#pLiq').addEventListener('click', (e) => { pairsLiquid = !pairsLiquid; e.currentTarget.setAttribute('aria-checked', String(pairsLiquid)); fillPairs(); });
+    $('#pQ').addEventListener('input', (e) => { pairsQ = e.target.value; PG.p = 0; fillPairs(); });
+  }
+  function fillPairs() {
+    const el = $('#pRows'); if (!el) return;
+    const cols = pairCols();
+    if (!ST) { if (ST_DOWN || WARM) put(el, `<tr><td data-col="m" colspan="${cols.length}">${errBox(WARM ? PX.startingTxt() : S('state.error.pairs', "Markets aren't loading right now."), fetchedAt, 'pairs')}</td></tr>`); bindRetry(el); return; }
+    const q = pairsQ.trim().toLowerCase();
+    if (!ST.pairs.length) {
+      const V = ST.venues || {}, down = ['hl', 'lt'].filter((k) => V[k] && PX.venueState(V[k], PX.vAge(V[k], fetchedAt)) !== 'live');
+      put(el, `<tr><td data-col="m"><span class="t-small">${esc(PX.engineStall(ST, fetchedAt) || (down.length === 1 ? PX.venueDownTxt(down[0], V[down[0]], fetchedAt) : S('state.error.pairs', '')))}</span></td>${cols.slice(1).map((c) => `<td data-col="${c.k}"></td>`).join('')}</tr>`);
+      $$('[data-pn]').forEach((b) => { b.textContent = ''; }); return;
+    }
+    const base = ST.pairs.filter((p) => (!pairsLiquid || p.liquid) && (!q || (p.sym + ' ' + p.label).toLowerCase().includes(q)));
+    $$('[data-pn]').forEach((b) => { const k = b.dataset.pn; const n = base.filter((p) => k === 'all' || p.cls === k).length;
+      // «All · 125 liquid» while Liquid only is on (the count is part of the words), «All 193» when it is off
+      if (k === 'all') { const lb = $('[data-pl="all"]'); const t = pairsLiquid ? S('pairs.filter.all_liquid', 'All · {n} liquid', { n: String(n).padStart(3, '\u2007') }) : S('pairs.filter.all', 'All') + ' '; if (lb && lb.textContent !== t) lb.textContent = t; const c = pairsLiquid ? '' : String(n); if (b.textContent !== c) b.textContent = c; b.hidden = pairsLiquid; return; }
+      const t = String(n); if (b.textContent !== t) b.textContent = t; });
+    const ps = base.filter((p) => pairsCls === 'all' || p.cls === pairsCls).sort((a, b) => b.net - a.net);
+    const shown = page('p', ps, P_PAGE);
+    const hot = esc(S('pairs.hot', 'Above the alert level'));
+    const row = (p) => { const gap = hasGap(p.net), lev = PX.levMax(p), v = perH(p.net);
+      const cell = { m: `<td data-col="m"><span class="mkt">${coin(p)}<span class="nm"><span class="row gap-8"><span class="t-name">${label(p)}</span>${PX.bk(p, ST.pairs)}${p.hot && p.liquid ? `<span class="lidot" data-tip="${hot}">${dot('acc')}</span>` : ''}</span>${gap ? `<span class="row gap-8 nm__l2">${legs(p.long)}</span>` : ''}</span></span></td>`,
+        x: `<td data-col="x" class="r"><span class="t-num">${lev ? lev + '×' : '—'}</span></td>`, h: `<td data-col="h" class="r"><span class="t-num">${pct(p.hl.f)}</span></td>`, l: `<td data-col="l" class="r"><span class="t-num">${pct(p.lt.f)}</span></td>`,
+        g: `<td data-col="g" class="r"><span class="fig"><span class="t-num ${gap ? PX.gc(v) : 'c-3'}">${gap ? esc(S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(v) })) : '—'}</span><span class="t-nums">${esc(nb(pct(p.net) + ' / h'))}</span></span></td>`,
+        p: `<td data-col="p" class="r"><span class="t-num">${gap ? hrs(p.payback_h) : '—'}</span></td>` };
+      return `<tr class="is-link${p.stale ? ' is-stale' : ''}" data-key="${esc(p.key)}" tabindex="0" aria-current="${p.key === pairSel}">${cols.map((c) => cell[c.k]).join('')}</tr>`; };
+    put(el, shown.length ? shown.map(row).join('') : `<tr><td data-col="m"><span class="t-small">${esc(S('app.empty.pairs', 'No markets match this filter.'))}</span></td>${cols.slice(1).map((c) => `<td data-col="${c.k}"></td>`).join('')}</tr>`);
+    $$('#pRows tr[data-key]').forEach((r) => { if (r.dataset.b) return; r.dataset.b = 1; r.addEventListener('click', () => { pairSel = r.dataset.key; $$('#pRows tr[data-key]').forEach((x) => x.setAttribute('aria-current', String(x.dataset.key === pairSel))); pairDetail(false); }); });
+    const sig = pairsCls + '|' + pairsQ + '|' + pairsLiquid; if (fillPairs.sig != null && fillPairs.sig !== sig) PX.say(S('a11y.pairs.count', '{n} markets shown', { n: ps.length })); fillPairs.sig = sig;
+    if (!pairSel && shown[0]) pairSel = shown[0].key;
+    pairDetail(true);
+  }
+  function pairDetail(quiet) {
+    if (!pairSel || !ST) return;
+    const p = byKey()[pairSel]; if (!p) return;
+    const a = { ...p, key: p.key, sym: p.sym, label: p.label, cls: p.cls, long: p.long, f_hl: p.hl.f, f_lt: p.lt.f, net: p.net, payback_h: p.payback_h, hl_venue: p.hl.venue };
+    const c = PCACHE[p.key] && PCACHE[p.key].d;
+    const det = $('#detail');
+    const drawDet = () => { if (det) { det.hidden = false; put(det, detailHtml(a, c ? c.pair || p : p, c ? c.hours || [] : null)); } };
+    if (desk() || quiet) drawDet();
+    // phone / tablet opening the sheet: the ticket lives in the sheet; the page's own ticket is not redrawn under it (it follows on the next quiet pass)
+    const host = desk() || quiet ? $('#tkHost') : null; if (host) { const sig = JSON.stringify([p.key, p.net, gate(), tier(), PX.ticketPreset(main())]); if (host.dataset.sig !== sig) { host.dataset.sig = sig; PX.ticket(host, p, { preset: main(), tier: tier(), onOpen: () => openBoth({ ...a, ended_at: null }), onChange: () => { host.dataset.sig = ''; } }); } }
+    // phone / tablet: the trade bar carries the selected market; a row or the bar opens the detail + ticket sheet
+    const sheet = () => { const cc = PCACHE[p.key] && PCACHE[p.key].d; openSheet({ ...a, ended_at: null }, cc ? cc.pair || p : p, cc ? cc.hours || [] : null); };
+    tradebar({ ...a, ended_at: null }, p, sheet);
+    if (!desk() && !quiet) { sheet(); const dd = $('#dlg'); if (dd) dd.addEventListener('close', drawDet, { once: true }); }
+    if (!c) pairData(p.key).then((d) => { if (!d) return; PCACHE[p.key].d = d; if (pairSel === p.key && $('#detail')) put($('#detail'), detailHtml(a, d.pair || p, d.hours || [])); });
+  }
+
+  // ---- open both / close both (trade.js → /oneclick/both.js, loaded on the first press) --------------------------------------------
+  function openBoth(a) {
+    if (!a) return;
+    const p = byKey()[a.key] || {};
+    PXT.openBoth({ ...p, ...a, hl: { ...(p.hl || {}), name: (p.hl && p.hl.name) || a.hl_name }, lt: { ...(p.lt || {}), name: (p.lt && p.lt.name) || a.lt_sym || a.sym } });
+  }
+  function closeBoth(pos) {
+    if (!pos) return;
+    const p = byKey()[pos.key] || {};
+    const long = pos.hl && pos.hl.side === 'long' ? 'hl' : pos.lt && pos.lt.side === 'long' ? 'lt' : p.long;
+    const single = pos.paired === false || pos.legs === 1 || !(pos.hl && pos.lt) ? (pos.hl ? 'hl' : 'lt') : null;
+    PXT.closeBoth({ ...p, key: pos.key, sym: pos.sym || p.sym, label: pos.label || p.label, cls: p.cls, long, hours_est: pos.hours_est, hl: { ...(p.hl || {}), ...(pos.hl || {}) }, lt: { ...(p.lt || {}), ...(pos.lt || {}) } }, false, single);
+  }
+  let openedFromLink = false;
+  function openFromLink() {
+    const key = params.get('pair'); if (!key || !ST || !AL) return;
+    openedFromLink = true;
+    const a = AL.find((x) => x.key === key && x.ended_at == null) || AL.find((x) => x.key === key);
+    const p = byKey()[key];
+    if (a) { selId = a.id; fillAlerts(false); openBoth(a); } else if (p) openBoth({ key: p.key, sym: p.sym, label: p.label, cls: p.cls, long: p.long, net: p.net, payback_h: p.payback_h, hl_venue: p.hl.venue, ended_at: null });
+  }
+
+  // ---- toasts: fixed stack (bottom-right; above the tab bar on phones) — never moves the page ------------------------------------------
+  function toast(t) {
+    const box = $('#toasts'); if (!box || !t) return;
+    const el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status');
+    el.innerHTML = `${dot('acc')}<span class="t-small c-1">${esc(t)}</span>`;
+    box.appendChild(el); while (box.children.length > 3) box.firstElementChild.remove();
+    requestAnimationFrame(() => el.classList.add('on'));
+    setTimeout(() => { el.classList.remove('on'); setTimeout(() => el.remove(), 400); }, 6000);
+  }
+  window.PXA.toast = toast;
+})();

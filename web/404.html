@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="px:brand" content="__BRAND__"><meta name="px:x" content="__X_HANDLE__">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>__BRAND__</title>
+<meta name="description" content="">
+<meta name="theme-color" content="#060607">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/strings.json" as="fetch" crossorigin>
+<link rel="preload" href="/iconset.js" as="script">
+<link rel="preload" href="/core.js" as="script">
+<link rel="preload" href="/scene.js" as="script">
+<link rel="preload" href="/notfound.js" as="script">
+<link rel="expect" href="#pe" blocking="render">
+<link rel="stylesheet" href="/base.css">
+<link rel="stylesheet" href="/pages.css">
+<script src="/fonts.js"></script>
+<script src="/strings.js"></script>
+<script src="/early.js"></script>
+</head>
+<body data-page="notfound">
+<a class="skip t-ui" href="#main" data-s="a11y.skip">Skip to content</a>
+<header class="pbar"></header>
+<main id="main" tabindex="-1">
+<section class="stage phead nf" data-stage>
+  <div class="light"></div><div class="scan"></div><div class="fade"></div><div class="sweep"></div>
+  <div class="wrap"><div class="g"><div class="stack gap-24" style="--cd:1/9">
+    <h1 class="t-h1" data-s="notfound.title">Page not found</h1>
+    <p class="t-lead measure" data-s="notfound.body">Nothing lives at this address on Hyduo.</p>
+    <div class="acts"><a class="btn btn--primary" data-btn="primary" href="/app" data-s="notfound.cta">Open live gaps</a><a class="btn btn--secondary" data-btn="secondary" href="/" data-s="notfound.cta2">Home</a></div>
+  </div></div></div>
+</section>
+</main>
+<footer class="foot"></footer>
+<script src="/iconset.js"></script>
+<script src="/core.js"></script>
+<script src="/scene.js"></script>
+<script src="/notfound.js"></script>
+<span id="pe" hidden></span>
+</body>
+</html>

@@ -1,0 +1,204 @@
+/* Hyduo landing (/) — live from the engine: /api/state every 30 s, /api/alerts every 30 s, /api/pair/<key> once for the widest gaps'
+ * settled hours. Every block stands at its final size from the first frame (skeletons of the same size), values fill in place (CLS 0).
+ * Order (PLAN round 2): hero → live proof (widest gaps + counters) → stocks / commodities / indices → how it works → what can go wrong →
+ * tiers → sources and trust → FAQ teaser → final. Money is $ per hour on $10,000 a leg (the public size). */
+(() => {
+  'use strict';
+  const { $, $$, S, esc, pct, usd, money, coin, venue, tag, legs, label, labelText, pairUrl, steady, spark, ic, dot } = PX;
+  const REF = PX.PUB;
+  const FAQ_TEASER = [1, 2, 4, 19];
+  let ST = null, AL = null, ST_AT = 0;
+  const HOURS = {};
+  PX.chrome('home');
+  PX.prefetch('/api/state'); PX.prefetch('/api/alerts');
+  PX.boot().then(() => {
+    statics();
+    PX.countdown('.cd');
+    PX.poll(loadState, 30e3);
+    PX.poll(loadAlerts, 30e3);
+    how();
+  });
+  addEventListener('px:strings', () => { statics(); how(); if (ST) { hero(); proof(); rail(); markets(); sceneData(); } });
+
+  // ---- text that does not depend on data --------------------------------------------------------------------------------------------
+  function statics() {
+    const h1 = S('landing.hero.title', ''), lines = h1.match(/[^.!?]+[.!?]+/g) || [h1];
+    // the page arrives with these words already in place (baked at build); they are written again only if the copy changed
+    const h1m = lines.map((l) => `<span class="mask"><span>${esc(l.trim())}</span></span>`).join('');
+    if ($('#hH1').textContent.replace(/\s+/g, ' ').trim() !== lines.map((l) => l.trim()).join('').replace(/\s+/g, ' ').trim()) $('#hH1').innerHTML = h1m;
+    const lead = (S('landing3.hero.c.title_dim', '') + ' ' + S('landing3.hero.c.sub', '')).trim(); if ($('#hLead').textContent !== lead) $('#hLead').textContent = lead;
+    if (!$('#hBuilt .net')) $('#hBuilt').innerHTML = PX.built('hero.built');
+    // the card head: «Live gap now» · «next funding 02:33» (the countdown is a live span inside the line)
+    const nx = S('landing.hero.next', 'next funding {countdown}').split('{countdown}');
+    $('#duoNext').innerHTML = `${esc(nx[0] || '')}<span class="t-nums cd">${PX.mmss(PX.toFunding() % 3600)}</span>${esc(nx[1] || '')}`;
+    $('#fnH').innerHTML = PX.marksH(S('landing4.h2.final.head', '')) + ' ' + esc(S('landing4.h2.final.tail', ''));
+    $('#riskL').innerHTML = [1, 2, 3, 4].map((i) => `<li><span class="t-label risks__n">${String(i).padStart(2, '0')}</span><p class="t-body">${esc(S('landing.risk.item' + i, ''))}</p></li>`).join('');
+    trust();
+    tiers();
+    let n = 0; for (let i = 1; i <= 40; i++) if (S('faq.q' + i, '') && S('faq.a' + i, '')) n++;
+    $('#fqAll').textContent = S('landing.faq.all', 'All {n} questions', { n });
+    $('#faqList').innerHTML = FAQ_TEASER.map((i, k) => PX.faqItem(S('faq.q' + i, ''), esc(S('faq.a' + i, '')), k === 0)).join('');
+  }
+  // sources and trust: the data comes from Hyperliquid and Lighter (your own accounts, one leg each), Hyduo reads both and sends one
+  // click; Elysium holds only the token and your tier. Then three cells: funds, keys, fees — one icon system (40 px discs)
+  function trust() {
+    const node = (icon, t, sub, cls = '', tk) => `<div class="dia__n${cls}"><span class="dia__ic">${icon}</span><span class="stack gap-12"><span class="t-name">${esc(S(t, ''))}</span>${tk ? `<span class="row gap-8">${PX.tokenIcon('card')}<span class="t-small">${esc(S(sub, ''))}</span></span>` : `<span class="t-small">${esc(S(sub, ''))}</span>`}</span></div>`;
+    const mark = `<span class="dia__mk">${PX.MARK}</span>`;
+    $('#dia').innerHTML = `<div class="dia__row">${node(venue('hl', 1, '24'), 'landing4.diagram.hl', 'landing4.diagram.hl_sub')}<span class="dia__w" aria-hidden="true"></span>${node(mark, 'landing4.diagram.center', 'landing4.diagram.center_sub', ' dia__n--c')}<span class="dia__w" aria-hidden="true"></span>${node(venue('lt', 1, '24'), 'landing4.diagram.lt', 'landing4.diagram.lt_sub')}</div>
+      <div class="dia__ely"><span class="dia__v" aria-hidden="true"></span>${node('<img class="netmark" src="/img/elysium.svg" alt="" width="24" height="24">', 'landing4.diagram.ely', 'landing4.diagram.ely_sub', ' dia__n--e', true)}</div>`;
+    const cell = (k, icon, st) => `<div class="cell rv" data-ctx="card" data-st="${st}"><span class="cell__ic">${icon}</span><h3 class="t-h3">${esc(S('landing.trust.' + k + '.title', ''))}</h3><p class="t-body c-2">${esc(S('landing.trust.' + k + '.body', ''))}</p></div>`;
+    $('#trustCells').innerHTML = cell('funds', coin({ sym: 'USDC' }, 'card'), 0) + cell('keys', ic('lock'), 1) + cell('fees', ic('check'), 2);
+  }
+  function tiers() {
+    const T = PX.token(), open = T.gate === 'open', ca = PX.caOf();
+    $('#tiIcon').innerHTML = PX.tokenIcon('card');
+    $('#tiOpen').hidden = !open; $('#tiOpenT').textContent = S('landing2.tiers.open', '');
+    $('#tiCols').innerHTML = ['free', 'holder', 'whale'].map((k, i) => `<div class="tcol${k === 'whale' ? ' tcol--whale' : ''} rv" data-st="${i}">
+      ${PX.chipFor(k)}<div class="tcol__v"><span class="t-figl">${esc(S('landing2.tiers.' + k + '.value', ''))}</span><p class="t-small">${esc(S('landing2.tiers.' + k + '.unit', ''))}</p></div>
+      <ul class="t-body">${k !== 'free' ? li(S('tiers.includes.' + k, ''), true) : ''}${li(S('landing2.tiers.' + k + '.item1', ''))}${li(S('landing2.tiers.' + k + '.item2', ''))}</ul>
+      ${k === 'whale' ? `<p class="t-small">${esc(S('tiers.whale.note', ''))}</p>` : ''}</div>`).join('');
+    // the address slot exists only once there is an address (before launch the footer and /token say where it will be)
+    $('#tiCa').hidden = !ca; $('#tiCa').innerHTML = ca ? PX.caSlot() : '';
+    $('#tiNote').style.setProperty('--cd', ca ? '8/13' : '1/8');
+    $('#tiCta').innerHTML = `<a class="t-ui lnk live__cta" href="/token">${PX.withToken(`${esc(S('landing2.tiers.cta', ''))}<span class="ar" aria-hidden="true">→</span>`)}</a>`;
+  }
+  const li = (t, muted) => `<li><span class="lidot">${dot('off')}</span><span class="${muted ? 'c-2' : ''}">${esc(t)}</span></li>`;
+  PX.tokenP.then(() => tiers());
+
+  // ---- data -------------------------------------------------------------------------------------------------------------------------
+  async function loadState() {
+    try { ST = await PX.fresh('/api/state'); ST_AT = Date.now() / 1000; } catch (e) { stateDown(e); return; }
+    hero(); proof(); rail(); markets(); sceneData();
+  }
+  async function loadAlerts() {
+    try { const r = await PX.fresh('/api/alerts'); AL = Array.isArray(r) ? r : (r && r.alerts) || []; } catch { if (!AL) AL = null; return; }
+    badge();
+  }
+  function stateDown(e) {
+    const warm = !!(e && e.body && e.body.warming);
+    $('#hBadge').textContent = warm ? PX.startingTxt() : S('state.error.hero_badge', 'Live data paused · retrying');
+  }
+  const perH = (net) => (net == null ? null : (net / 100) * REF);
+  // the public lists show money you could collect: liquid markets whose gap is above $0.00 / h on $10,000 a leg
+  const liquid = () => (ST ? ST.pairs.filter((p) => p.liquid && p.net > 0 && perH(p.net) >= 0.005) : []).sort((a, b) => b.net - a.net);
+  const openAl = () => (AL || []).filter((a) => a.ended_at == null);
+  // one market is shown once on the page: the hero takes the widest gap, the tiles the next four (02–05), the how-it-works scene the
+  // next one after them, and the class tables skip all of those and keep one row per ticker (the best deployer)
+  const tilesOf = () => liquid().slice(1, 5);
+  const sceneOf = () => { const L = liquid(); return L[5] || L[L.length - 1]; };
+
+  function badge() {
+    const c = (ST && ST.counts) || {};
+    $('#hBadge').textContent = S('landing2.hero.badge', '', { open: AL ? openAl().length : (c.open ?? '—'), alerts_24h: c.alerts_24h ?? '—' });
+  }
+  // the confluence object: the widest live gap — Hyperliquid's rate on top, Lighter's below, both flowing into the pair
+  function hero() {
+    badge();
+    const p = liquid()[0]; if (!p) return;
+    const ven = (v) => { const side = p.long === v ? 'long' : 'short';
+      return `${PX.vname(v, '24')}<span class="t-num">${esc(S('landing4.hero.leg_rate', '{rate}% / h', { rate: pct(p[v].f).replace('%', '') }))}</span>${tag(side).replace('<span class="tag', '<span data-req="hero-' + side + '" class="tag')}`; };
+    put($('#duoA'), ven('hl')); put($('#duoB'), ven('lt'));
+    const fig = S('landing4.hero.figure', '{usd_h} / h', { usd_h: usd(perH(p.net)) });
+    const core = $('#duoC');
+    if (!core.dataset.key || core.dataset.key !== p.key) {
+      core.dataset.key = p.key;
+      core.innerHTML = `<a class="duo__who" href="${pairUrl(p.key)}">${coin(p, 'hero')}<span class="t-name">${label(p)}</span></a>
+        <span class="duo__fig"><span class="flash"></span><span class="t-figxl ${PX.gc(perH(p.net))}" id="duoFig">${esc(fig)}</span></span>
+        <span class="t-small" id="duoCap"></span>`;
+    } else if ($('#duoFig').dataset.val !== fig) { const f = $('.duo__fig'); f.classList.remove('tick'); void f.offsetWidth; f.classList.add('tick'); }
+    PX.rollSet($('#duoFig'), fig);
+    $('#duoCap').textContent = S('landing4.hero.figure_caption', '', { payback_h: p.payback_h != null ? (+p.payback_h).toFixed(1) : '—' });
+    put($('#duoF'), `<span class="t-small">${esc(S('steady.full', '', { held: (p.stab && p.stab.held) || 0, hours: (p.stab && p.stab.hours) || 0 }))}</span>${steady(p.stab) || ''}`);
+  }
+  const put = (el, html) => { if (el && el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; } };
+
+  // the counters line under the tiles: «193 markets on both exchanges · read 12 s ago» (or «last read 12:03 UTC · retrying»)
+  function proof() {
+    const c = ST.counts || {}, pairs = c.pairs > 0 ? c.pairs : (ST.last_good && ST.last_good.pairs) || '—';
+    const v = ST.venues || {}, age = Math.max(PX.vAge(v.hl, ST_AT) || 0, PX.vAge(v.lt, ST_AT) || 0), live = PX.venuesLive(ST, ST_AT);
+    const base = Math.max(+(v.hl && v.hl.age_s) || 0, +(v.lt && v.lt.age_s) || 0);
+    const t = live ? S('landing.proof.fresh', '{pairs} markets on both exchanges · read {age_s} s ago', { pairs, age_s: age })
+      : S('landing.proof.stale', '{pairs} markets on both exchanges · last read {time} UTC · retrying', { pairs, time: PX.clock(ST_AT - base).replace(' UTC', '') });
+    const el = $('#nFresh'); if (el.textContent !== t) el.textContent = t;
+    $('#nDot').classList.toggle('dot--warn', !live);
+  }
+  setInterval(() => { if (ST) proof(); }, 1000);
+
+  // the widest gaps: one tile per market, the coin as the hero of the tile, each tile its own crop of the painting
+  const CROPS = [['8% 38%', '300%'], ['30% 62%', '360%'], ['52% 30%', '320%'], ['74% 58%', '380%'], ['96% 42%', '300%'], ['18% 72%', '340%'], ['64% 22%', '360%'], ['86% 66%', '320%']];
+  function rail() {
+    const top = tilesOf(); const el = $('#rail'); if (!top.length) return;
+    const html = top.map((p, i) => { const [pos, sz] = CROPS[i % CROPS.length];
+      return `<a class="tile" href="${pairUrl(p.key)}" aria-label="${esc(labelText(p) + ': ' + S('landing4.cases.best.value', '{usd_h} / h', { usd_h: usd(perH(p.net)) }))}">
+        <span class="tile__art"><span class="tile__paint" style="--pos:${pos};--sz:${sz}"></span><span class="tile__rk t-label">${String(i + 1).padStart(2, '0')}</span>
+          <span class="tile__who" data-ctx="hero">${coin(p, 'hero')}<span class="t-name">${label(p)}</span></span>
+          <span class="tile__fig"><span class="t-figl ${PX.gc(perH(p.net))}">${esc(S('landing4.cases.best.value', '{usd_h} / h', { usd_h: usd(perH(p.net)) }))}</span><span class="tile__sp" data-k="${esc(p.key)}">${HOURS[p.key] ? spark(HOURS[p.key]) : ''}</span></span></span>
+        <span class="tile__meta"><span class="tile__nm"><span class="t-label">${esc(PX.CLSN(p.cls))}</span><span class="t-nums">${esc(pct(p.net) + ' / h')}</span></span>
+          <span class="t-small">${esc(S('landing4.cases.steady', '', { held: (p.stab && p.stab.held) || 0, hours: (p.stab && p.stab.hours) || 0 }))}</span>${legs(p.long)}</span></a>`; }).join('');
+    put(el, html);
+    top.forEach((p) => { if (!(p.key in HOURS)) { HOURS[p.key] = null; PX.api('/api/pair/' + encodeURIComponent(p.key)).then((d) => { HOURS[p.key] = (d && d.hours ? d.hours.slice(-24) : []); const sp = el.querySelector(`.tile__sp[data-k="${CSS.escape(p.key)}"]`); if (sp) sp.innerHTML = spark(HOURS[p.key]); const sp0 = sceneOf(); if (sp0 && p.key === sp0.key) sceneBars(); }).catch(() => {}); } });
+  }
+
+  // stocks, commodities, indices & FX: the widest gaps per class (crypto is the tiles above), only rows that pay above $0.00 / h
+  function markets() {
+    const c = (ST.counts && ST.counts.by_cls) || {};
+    $('#mkCounts').textContent = S(c.fx ? 'landing2.markets.counts_fx' : 'landing2.markets.counts', '', { stocks: c.stock || 0, commodities: c.commodity || 0, fx: c.fx || 0 });
+    const CL = [['stock', 'pairs.filter.stocks', 'Stocks'], ['commodity', 'pairs.filter.commodities', 'Commodities'], ['fx', 'pairs.filter.fx', 'Indices & FX']];
+    const shown = new Set([liquid()[0], ...tilesOf()].filter(Boolean).map((p) => p.key)), seen = new Set();
+    const L = liquid().filter((p) => { if (shown.has(p.key) || seen.has(p.cls + ':' + p.sym)) return false; seen.add(p.cls + ':' + p.sym); return true; });
+    const panels = CL.map(([k, id, fb]) => [k, id, fb, L.filter((p) => p.cls === k).slice(0, 4)]).filter((x) => x[3].length);
+    const span = panels.length ? 12 / panels.length : 12;
+    put($('#mkClasses'), panels.map(([k, id, fb, ps], i) => `<div class="mk__cls" style="--ct:1/-1;--cd:${1 + i * span}/${1 + (i + 1) * span}"><table class="tbl" data-table><colgroup><col><col class="w-fig"></colgroup><thead><tr><th data-col="m" data-align="start">${esc(S(id, fb))}</th><th data-col="g" data-align="end">${esc(S('app.alerts.col.net', 'Gap / h'))}</th></tr></thead>
+        <tbody>${ps.map((p) => `<tr class="is-link" data-href="${pairUrl(p.key)}"><td data-col="m"><a class="mkt" href="${pairUrl(p.key)}">${coin(p)}<span class="t-name">${label(p)}</span></a></td><td data-col="g" class="r"><span class="t-num ${PX.gc(perH(p.net))}">${esc(S('landing4.cases.best.value', '{usd_h} / h', { usd_h: usd(perH(p.net)) }))}</span></td></tr>`).join('')}</tbody></table></div>`).join(''));
+  }
+  document.addEventListener('click', (e) => { const r = e.target.closest('tr[data-href]'); if (r && !e.target.closest('a')) location.href = r.dataset.href; });
+
+  // ---- how it works: four steps, one scene state per step (switches when a step crosses the viewport's middle). The four states share
+  // one grid cell, so the scene is as tall as its tallest state and switching never moves anything
+  function how() {
+    $('#steps').innerHTML = [1, 2, 3, 4].map((i) => `<li class="how__step${i === 1 ? ' on' : ''}" data-i="${i - 1}"><span class="t-label">${String(i).padStart(2, '0')}</span><h3 class="t-h3">${esc(S('landing2.steps.' + i + '.title', ''))}</h3><p class="t-body c-2">${esc(S('landing2.steps.' + i + '.line', ''))}</p>${i === 2 && S('landing2.steps.2.badge', '') ? `<span class="tier tier--holder">${esc(S('landing2.steps.2.badge', ''))}</span>` : ''}</li>`).join('');
+    if (!$('#scene .sc')) $('#scene').innerHTML = `<div class="sc on" data-s="0"></div><div class="sc" data-s="1"></div><div class="sc" data-s="2"></div><div class="sc" data-s="3"></div>`;
+    sceneSize(); sceneSkel();
+    if (how.on) return; how.on = 1;
+    const steps = () => $$('.how__step'); let cur = 0;
+    const set = (i) => { if (i === cur) return; cur = i; steps().forEach((s, k) => s.classList.toggle('on', k === i)); $$('#scene .sc').forEach((s, k) => s.classList.toggle('on', k === i));
+      $('#howN').textContent = String(i + 1).padStart(2, '0') + ' / 04'; $('#howBar').style.transform = `scaleX(${(i + 1) / 4})`; };
+    if (innerWidth >= 1024 && 'IntersectionObserver' in window) {
+      const io = new IntersectionObserver((es) => es.forEach((x) => { if (x.isIntersecting) set(+x.target.dataset.i); }), { rootMargin: '-50% 0px -50% 0px' });
+      steps().forEach((s) => io.observe(s));
+    } else if (!PX.RM && 'IntersectionObserver' in window) {
+      // phones and tablets: the scene sits under the steps and walks through the four states while it is on screen
+      let t = null; const io = new IntersectionObserver((es) => es.forEach((x) => { clearInterval(t); if (x.isIntersecting) t = setInterval(() => set((cur + 1) % 4), 3200); }));
+      io.observe($('#scene'));
+    }
+  }
+  function sceneSize() {
+    $('#scene [data-s="0"]').innerHTML = `<div class="sc__well"><span class="t-small">${esc(S('app.oneclick.size', 'Size per leg'))}</span><span class="t-figxl">${money(REF)}</span><span class="t-small">${esc(S('calc.position_note', '', { size: money(REF) }))}</span></div>
+      <div class="seg seg--fill" role="presentation" style="--n:4">${[1000, 5000, 10000, 25000].map((x) => `<button type="button" data-btn="seg" tabindex="-1" aria-pressed="${x === REF}">${PX.kmoney(x)}</button>`).join('')}</div>`;
+  }
+  // before the data lands each state has its final shape in skeletons (the scene keeps its height)
+  function sceneSkel() {
+    const s1 = $('#scene [data-s="1"]'), s2 = $('#scene [data-s="2"]'), s3 = $('#scene [data-s="3"]');
+    if (s1 && !s1.innerHTML) s1.innerHTML = `<div class="sc__pick"><span class="sk sk--coin" data-skeleton></span><span class="sk" data-skeleton style="width:60%"></span></div>`;
+    if (s2 && !s2.innerHTML) s2.innerHTML = `<span class="sk" data-skeleton style="height:64px"></span><span class="sk" data-skeleton style="height:64px"></span>`;
+    if (s3 && !s3.innerHTML) s3.innerHTML = `<span class="t-small">${esc(S('landing2.steps.4.chart', ''))}</span><span class="sk" data-skeleton style="height:160px"></span>`;
+  }
+  function sceneData() {
+    const p = sceneOf(); if (!p) return;
+    // state 2 «catch the gap»: one market, picked (the next gap after the tiles), not a second list of the tiles above
+    if (!(p.key in HOURS)) { HOURS[p.key] = null; PX.api('/api/pair/' + encodeURIComponent(p.key)).then((d) => { HOURS[p.key] = (d && d.hours ? d.hours.slice(-24) : []); sceneBars(); }).catch(() => {}); }
+    put($('#scene [data-s="1"]'), `<div class="sc__pick" data-ctx="card">${coin(p, 'card')}<span class="stack gap-12"><span class="t-name">${label(p)}</span>${legs(p.long)}</span><span class="t-figl ${PX.gc(perH(p.net))}">${esc(S('landing4.cases.best.value', '{usd_h} / h', { usd_h: usd(perH(p.net)) }))}</span></div>
+      <span class="t-small">${esc(S('landing4.hero.figure_caption', '', { payback_h: p.payback_h != null ? (+p.payback_h).toFixed(1) : '—' }))}</span>`);
+    const leg = (v) => { const side = p.long === v ? 'long' : 'short'; return `<div class="sc__leg">${tag(side)}${PX.vname(v, '24')}<span class="st">${esc(S('app2.leg.filled', 'Filled'))}</span></div>`; };
+    put($('#scene [data-s="2"]'), `<div class="row gap-12" data-ctx="card">${coin(p, 'card')}<div class="stack gap-12"><span class="t-name">${label(p)}</span><span class="t-small">${esc(S('calc.position_note', '', { size: money(REF) }))}</span></div></div>${leg(p.long)}${leg(PX.other(p.long))}`);
+    sceneBars();
+  }
+  function sceneBars() {
+    const p = sceneOf(); if (!p) return; const h = HOURS[p.key];
+    const el = $('#scene [data-s="3"]'); if (!el || !h || !h.length) return;
+    const mx = Math.max(...h.map((x) => Math.abs(+x.net || 0)), 1e-9);
+    put(el, `<div class="row gap-12">${coin(p, 'card')}<span class="t-name">${label(p)}</span></div><span class="t-small">${esc(S('landing2.steps.4.chart', ''))}</span>
+      <div class="bars" data-chart role="img" aria-label="${esc(S('landing2.steps.4.chart', ''))}">${h.map((x, i) => `<i class="${i === h.length - 1 ? 'now' : ''}${x.net < 0 ? ' neg' : ''}" style="--h:${Math.max(0.04, Math.abs(+x.net || 0) / mx).toFixed(3)}"></i>`).join('')}</div>
+      <span class="t-small">${esc(S('steady.full', '', { held: h.filter((x) => x.net > 0).length, hours: h.length }))}</span>`);
+  }
+})();

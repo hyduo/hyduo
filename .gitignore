@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+.venv/
+data/
+*.db
+*.db-*
+__pycache__/
+node_modules/
+.DS_Store

@@ -1,0 +1,10 @@
+{
+  "name": "hyduo-oneclick",
+  "private": true,
+  "type": "module",
+  "description": "Hyduo one-click: both legs on Hyperliquid and Lighter from the browser. No build, no dependencies; tests: node test/run.mjs",
+  "scripts": {
+    "test": "node test/run.mjs",
+    "test:live": "node test/live.mjs"
+  }
+}

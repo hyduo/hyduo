@@ -1,0 +1,41 @@
+/* /developers — open API docs: each section = h2 on its own row, the body under it on cols 1–9; built on base.css. */
+.dvp{display:flex;flex-direction:column;gap:96px}
+@media (max-width:767px){.dvp{gap:64px}}
+.dv{row-gap:24px;align-items:start}
+
+/* endpoints: method chip + path on one line, what it gives under it; hairlines between */
+.ep{display:flex;flex-direction:column}
+.ep__i{display:flex;flex-direction:column;gap:8px;padding-block:24px;box-shadow:inset 0 1px 0 var(--line-1)}
+.ep__i:last-child{box-shadow:inset 0 1px 0 var(--line-1),inset 0 -1px 0 var(--line-1)}
+.ep__i[hidden]{display:none}
+.ep__h{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.ep__m{padding:4px 8px;box-shadow:inset 0 0 0 1px var(--line-2);color:var(--up)}
+.ep__h code{overflow-wrap:anywhere}
+
+/* code blocks: caption + Copy over a dark well; long lines scroll inside the well only, the page keeps its vertical scroll */
+.cb{display:flex;flex-direction:column;gap:16px;min-width:0}
+.cb__h{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.cb__h > .t-small{flex:1;min-width:0}
+.cb__pre{margin:0;padding:24px;background:var(--ink-2);box-shadow:inset 0 0 0 1px var(--line-1);color:var(--t-1);
+  white-space:pre;tab-size:2;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;overscroll-behavior-y:auto;
+  -webkit-overflow-scrolling:touch;font-variant-numeric:tabular-nums;max-width:100%}
+.cb__pre.t-small{color:var(--t-1)}
+.cb__pre code{font:inherit;color:inherit}
+.cb__pre--wrap{white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:hidden}
+@media (max-width:767px){.cb__pre{padding:16px}}
+
+/* before you build: four lines with hairlines */
+.ln{display:flex;flex-direction:column}
+.ln__i{padding-block:24px;box-shadow:inset 0 1px 0 var(--line-1)}
+.ln__i:last-child{box-shadow:inset 0 1px 0 var(--line-1),inset 0 -1px 0 var(--line-1)}
+.ln__i[hidden]{display:none}
+
+/* fields: name over its meaning, hairlines between */
+.fd{display:flex;flex-direction:column}
+.fd__i{display:flex;flex-direction:column;gap:12px;padding-block:24px;box-shadow:inset 0 1px 0 var(--line-1)}
+.fd__i:last-child{box-shadow:inset 0 1px 0 var(--line-1),inset 0 -1px 0 var(--line-1)}
+.fd__i[hidden]{display:none}
+.fd dd{max-width:30em}
+.fd__n{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.fd__mk{display:inline-flex;align-items:center;gap:8px}
+.fd__mk:empty{display:none}

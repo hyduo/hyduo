@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="px:brand" content="__BRAND__"><meta name="px:x" content="__X_HANDLE__">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>__BRAND__</title>
+<meta name="description" content="">
+<meta name="theme-color" content="#060607">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/strings.json" as="fetch" crossorigin>
+<link rel="preload" href="/iconset.js" as="script">
+<link rel="preload" href="/core.js" as="script">
+<link rel="preload" href="/wallet.js" as="script">
+<link rel="preload" href="/trade.js" as="script">
+<link rel="preload" href="/app.js" as="script">
+<link rel="expect" href="#pe" blocking="render">
+<link rel="stylesheet" href="/base.css">
+<link rel="stylesheet" href="/cabinet.css">
+<script src="/fonts.js"></script>
+<script src="/strings.js"></script>
+<script src="/early.js"></script>
+</head>
+<body data-page="app">
+<a class="skip t-ui" href="#main" data-s="a11y.skip">Skip to content</a>
+<header class="atop" id="atop" data-req="topbar"></header>
+<nav class="tabbar" id="tabbar" data-req="tabbar" aria-label="&nbsp;"></nav>
+<div class="wrap ashell">
+  <div class="g ashell__g">
+    <nav class="side" id="side" aria-label="&nbsp;"></nav>
+    <main class="amain" id="main" tabindex="-1">
+      <div class="ahead"><h1 id="title">Live alerts</h1><div class="ahead__meta"><span class="t-small" id="sub">&nbsp;</span><span id="vs" class="ahead__fresh"></span></div></div>
+      <div id="banners" class="stack gap-16"><div class="banner banner--acc pre-si" role="status" data-ban="signin"><div class="stack gap-8"><span class="t-ui" data-s="app.signin.title">Sign in with your wallet</span><span class="t-small" data-s="app.signin.body">One signature. No transaction, no gas.</span></div><button class="btn btn--primary" type="button" data-btn="primary" data-signin data-s="app.signin.button">Sign in</button></div></div>
+      <div id="view" class="aview"></div>
+    </main>
+    <aside class="rail" id="rail" aria-label="&nbsp;"></aside>
+  </div>
+</div>
+<div class="tbar" id="tradebar" data-req="tradebar" hidden></div>
+<dialog class="dlg" id="dlg"></dialog>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script src="/iconset.js"></script>
+<script src="/core.js"></script>
+<script src="/wallet.js"></script>
+<script src="/trade.js"></script>
+<script src="/app.js"></script>
+<span id="pe" hidden></span>
+</body>
+</html>

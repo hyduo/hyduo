@@ -1,0 +1,214 @@
+/* Hyduo landing (SPEC §7, PLAN round 2 order). Built on base.css: spacing only on the scale, text only through the roles. */
+
+/* ---------- 1 · hero ---------- */
+.hero{min-height:100svh;display:flex;flex-direction:column;justify-content:flex-end}
+@media (min-width:1024px){.hero{min-height:960px}}
+.hero__in{padding-top:96px;padding-bottom:64px}
+@media (min-width:768px){.hero__in{padding-top:128px}}
+@media (min-width:1440px){.hero__in{padding-bottom:96px}}
+.hero__g{row-gap:48px;align-items:end}
+.hero__copy{display:flex;flex-direction:column;gap:24px}
+/* the H1 keeps one measure at every desktop width (2000 sets it in the same two lines as 1440) */
+.hero__h1{max-width:9.5em}
+.hero__lead{max-width:34em}
+.hero__ctas{display:flex;flex-wrap:wrap;gap:16px;padding-top:8px}
+@media (max-width:767px){.hero__ctas .btn{flex:1 1 100%}}
+/* below 1024 the copy sits on the light part of the painting: the lead takes the primary text colour; phones also get a darker band of
+   the stage fade behind the copy (no blur, no plate) */
+@media (max-width:1023px){.hero__lead{color:var(--t-1)}}
+@media (max-width:767px){.hero .fade{background:linear-gradient(180deg,rgba(6,6,7,.62) 0%,rgba(6,6,7,.66) 24%,rgba(6,6,7,.8) 48%,var(--ink-0) 100%)}}
+/* hero badges sit on the painting without a plate (the fade carries the contrast) */
+.hero .badge{padding:0;background:none;box-shadow:none}
+.hero .badges{column-gap:24px;row-gap:8px}
+/* phone: one badge per line from the first frame (the live badge gets its words with the data; a shared row would wrap then) */
+@media (max-width:767px){.hero .badges{flex-direction:column;align-items:flex-start}}
+/* 1024–1279: the 7-column copy is narrower than «between Hyperliquid» at 72 px, so the H1 broke into four lines with «between»
+   alone; eight columns keep it in the same three lines as 768 / 1280+ (the card keeps four columns, its narrow-card layout) */
+@media (min-width:1024px) and (max-width:1279px){.hero__g > .hero__copy{grid-column:1 / 9}.hero__g > .hero__obj{grid-column:9 / 13}}
+@media (min-width:2000px){.hero__g > .hero__copy{grid-column:1 / 9}.hero__g > .hero__obj{grid-column:9 / 13}}
+
+/* the confluence object: Hyperliquid on top, Lighter below, their funding flows INTO your pair in the middle */
+.duo{display:flex;flex-direction:column;gap:24px;padding:24px;background:rgba(6,6,7,.86);box-shadow:inset 0 0 0 1px var(--line-2)}
+@media (max-width:767px){.duo{padding:16px}}
+.duo__head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;column-gap:16px;row-gap:8px}
+.duo__cd{white-space:nowrap}
+.duo__flow{display:flex;flex-direction:column;container-type:inline-size}
+.duo__ven{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;min-height:64px;padding:12px 16px;background:var(--ink-1);box-shadow:inset 0 0 0 1px var(--line-1)}
+/* narrow card (phones): the side tag takes its own line under the exchange — it is never dropped */
+@container (max-width:400px){.duo__ven{grid-template-columns:minmax(0,1fr) auto;row-gap:8px;min-height:88px}.duo__ven .tag{grid-column:1 / -1;justify-self:start}}
+/* narrowest card (1024–1279, four columns): the exchange takes the first line, its rate and side tag share the second */
+@container (max-width:280px){.duo__ven > :first-child{grid-column:1 / -1}.duo__ven .tag{grid-column:auto;justify-self:end}}
+.duo__core{display:flex;flex-direction:column;align-items:center;gap:24px;padding-block:16px;text-align:center}
+.duo__who{display:flex;align-items:center;gap:12px}
+.duo__fig{position:relative}
+.duo__fig > .flash{position:absolute;inset:-8px -16px;background:var(--acc-tint);opacity:0;pointer-events:none}
+.duo__fig.tick > .flash{animation:flash .9s var(--ease) 1}
+@keyframes flash{from{opacity:1}to{opacity:0}}
+.duo__ch{position:relative;width:2px;height:48px;margin-inline:auto;background:var(--line-2);overflow:hidden}
+.duo__ch > i{position:absolute;left:0;width:2px;height:12px;background:var(--t-1);opacity:0}
+.duo__ch > i > b{position:absolute;inset:0;background:var(--acc);opacity:0}
+.duo__ch--d > i{top:0;animation:flowD 2.4s var(--ease-io) infinite}
+.duo__ch--u > i{bottom:0;animation:flowU 2.4s var(--ease-io) infinite}
+.duo__ch > i > b{animation:flowC 2.4s var(--ease-io) infinite}
+.duo__ch > i:nth-child(2),.duo__ch > i:nth-child(2) > b{animation-delay:.6s}
+.duo__ch > i:nth-child(3),.duo__ch > i:nth-child(3) > b{animation-delay:1.2s}
+.duo__ch > i:nth-child(4),.duo__ch > i:nth-child(4) > b{animation-delay:1.8s}
+@keyframes flowD{0%{transform:translateY(-12px);opacity:0}15%{opacity:1}85%{opacity:1}100%{transform:translateY(48px);opacity:0}}
+@keyframes flowU{0%{transform:translateY(12px);opacity:0}15%{opacity:1}85%{opacity:1}100%{transform:translateY(-48px);opacity:0}}
+@keyframes flowC{0%,45%{opacity:0}75%,100%{opacity:1}}
+.duo__foot{display:flex;justify-content:space-between;align-items:center;gap:16px;padding-top:16px;box-shadow:inset 0 1px 0 var(--line-1)}
+/* a card whose content box is under 332 px (phones, 1024–1279) would wrap the foot line and the payback caption once the data lands and grow the card;
+   there the foot is two fixed rows (the line, then the bars) and the core keeps the room of a two-line caption from the first frame */
+.duo{container:duo / inline-size}
+@container duo (max-width:332px){.duo__foot{flex-direction:column;align-items:flex-start;gap:8px;min-height:61.75px}}
+@container duo (max-width:272px){.duo__core{min-height:236px}}
+
+/* ---------- sections ---------- */
+.sec{padding-block:var(--sec)}
+.sec--tight{padding-top:0}
+.sec__head{display:flex;flex-direction:column;gap:16px;margin-bottom:var(--sec-head)}
+.sec__head > .t-lead{max-width:34em}
+.live__cta{align-self:flex-start;display:inline-flex;align-items:center;min-height:44px}
+
+/* ---------- 2 · live proof: widest gaps (tiles = coin as the hero, each tile its own crop of the painting) ---------- */
+/* two columns below 1024, four from 1024: every tile sits on the column grid */
+.gaps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--g)}
+@media (min-width:1024px){.gaps{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.tile{display:flex;flex-direction:column;gap:16px;min-width:0}
+.tile:hover .tile__paint{transform:scale(1.04)}
+.tile__art{position:relative;display:grid;grid-template-rows:auto 1fr auto;row-gap:12px;min-height:280px;padding:16px;clip-path:inset(0);background:var(--ink-2);isolation:isolate}
+.tile__paint{position:absolute;inset:0;z-index:0;background:url(/img/painting-1200.webp) var(--pos,50% 46%) / var(--sz,340%) auto no-repeat;transition:transform .9s var(--ease)}
+.tile__art::after{content:"";position:absolute;inset:0;z-index:1;background:repeating-linear-gradient(180deg,rgba(0,0,0,.36) 0 1px,rgba(0,0,0,0) 1px 3px),linear-gradient(180deg,rgba(6,6,7,.2) 0%,rgba(6,6,7,.1) 40%,rgba(6,6,7,.92) 100%)}
+/* rank · coin + name · figure are three grid rows in flow (never stacked layers that can meet) */
+.tile__rk{position:relative;z-index:2;justify-self:start;padding:4px 8px;background:var(--ink-0);color:var(--t-2)}
+.tile__who{position:relative;z-index:2;align-self:center;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;min-width:0}
+.tile__who .t-name{color:var(--t-1);overflow-wrap:anywhere}
+.tile__fig{position:relative;z-index:2;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;min-width:0}
+.tile__fig > .t-figl{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.tile__sp{flex:1 1 0;min-width:0;max-width:120px;display:flex;justify-content:flex-end}
+.tile__sp .spark{width:100%;height:32px}
+.tile__meta{display:flex;flex-direction:column;gap:12px}
+/* the class and the rate are two lines (two mono strings side by side read as one) */
+.tile__nm{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+/* a narrow tile puts «↘ Short [mark]» on a second line instead of running past the tile edge */
+.tile__meta .legs{display:flex;flex-wrap:wrap;row-gap:8px}
+.tile--sk .tile__art{background:var(--ink-2)}
+.spark{display:block;flex:none}
+.proof{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;column-gap:24px;row-gap:8px;margin-top:24px;padding-top:16px;box-shadow:inset 0 1px 0 var(--line-1)}
+
+/* ---------- 3 · stocks, commodities, indices ---------- */
+.mk{row-gap:var(--g);align-items:start}
+.mk__cls{padding:8px 0;background:var(--ink-1);box-shadow:inset 0 0 0 1px var(--line-1)}
+.mk__cls .tbl thead th{background:var(--ink-1)}
+.mk__cls .tbl tbody tr:hover{background:var(--ink-3)}
+
+/* ---------- 4 · how it works: steps + pinned scene ---------- */
+.how__g{row-gap:48px}
+.how__steps{display:flex;flex-direction:column}
+.how__step{display:flex;flex-direction:column;gap:12px;padding-block:32px;padding-left:24px;box-shadow:inset 0 1px 0 var(--line-1),inset 2px 0 0 transparent}
+.how__step.on{box-shadow:inset 0 1px 0 var(--line-1),inset 2px 0 0 var(--acc)}
+.how__step.on > .t-label{color:var(--acc)}
+.how__step .tier{align-self:flex-start}
+@media (min-width:1024px){.how__stage{position:sticky;top:96px}}
+.how__prog{display:flex;flex-direction:column;gap:12px;margin-bottom:24px}
+.how__bar{position:relative;display:block;width:100%;height:2px;background:var(--line-1);overflow:hidden}
+.how__bar > i{position:absolute;inset:0;background:var(--acc);transform-origin:left;transform:scaleX(.25);transition:transform .6s var(--ease)}
+/* the four states share one grid cell: the scene is as tall as its tallest state, a switch moves nothing */
+.scene{position:relative;display:grid;padding:24px;background:var(--ink-2);box-shadow:inset 0 0 0 1px var(--line-1);overflow:hidden;container-type:inline-size}
+@media (max-width:767px){.scene{padding:16px}}
+.sc{grid-area:1 / 1;display:flex;flex-direction:column;gap:16px;min-width:0;opacity:0;transform:translateY(16px);transition:opacity .6s var(--ease),transform .6s var(--ease);pointer-events:none}
+.sc.on{opacity:1;transform:none;pointer-events:auto}
+.sc__well{display:flex;flex-direction:column;gap:24px;padding:24px;background:var(--ink-3)}
+.sc__pick{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:16px;padding:16px;background:var(--acc-tint);box-shadow:inset 2px 0 0 var(--acc)}
+.sc__pick > .stack{min-width:0}
+.sc__leg{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;padding:16px;background:var(--ink-1);box-shadow:inset 0 0 0 1px var(--line-1)}
+.sc__leg > .row{min-width:0}
+@container (max-width:360px){.sc__leg{grid-template-columns:minmax(0,1fr) auto;row-gap:8px}.sc__leg > .tag{grid-column:1 / -1;justify-self:start}
+  .sc__pick{grid-template-columns:auto minmax(0,1fr)}.sc__pick > .t-figl{grid-column:1 / -1}}
+.bars{display:flex;align-items:flex-end;gap:4px;height:160px}
+.bars > i{flex:1;height:100%;background:var(--acc);opacity:.5;transform-origin:bottom;transform:scaleY(var(--h,.2))}
+.bars > i.now{opacity:1}
+.bars > i.neg{background:var(--dn)}
+.st{display:inline-flex;align-items:center;gap:8px;padding:4px 8px;border-radius:2px;font-family:var(--mono);font-weight:500;font-size:var(--fs-label);line-height:1.3;letter-spacing:.08em;text-transform:uppercase;color:var(--up);background:var(--up-tint)}
+
+/* ---------- 5 · what can go wrong ---------- */
+.risks{row-gap:32px}
+.risks__l > li{display:flex;flex-direction:column;gap:8px;padding-block:24px;box-shadow:inset 0 1px 0 var(--line-1)}
+.risks__l > li:last-child{box-shadow:inset 0 1px 0 var(--line-1),inset 0 -1px 0 var(--line-1)}
+
+/* ---------- 6 · tiers + token ---------- */
+.tiers{position:relative;padding-bottom:var(--sec)}
+.tiers__band{height:320px}
+@media (max-width:767px){.tiers__band{height:240px}}
+.tiers__fade{background:linear-gradient(180deg,var(--ink-0) 0%,rgba(6,6,7,.55) 24%,rgba(6,6,7,.2) 48%,rgba(6,6,7,.6) 72%,var(--ink-0) 100%)}
+.tiers__in{position:relative;z-index:5;margin-top:-96px}
+.tiers__icon{display:flex;align-items:center}
+.tiers__open{margin-bottom:32px}
+.tiers__g{row-gap:24px}
+.tcol{grid-column:1 / -1;display:flex;flex-direction:column;gap:24px;padding:24px;background:var(--ink-1);box-shadow:inset 0 0 0 1px var(--line-1)}
+@media (min-width:1024px){.tcol:nth-child(1){grid-column:1 / 5}.tcol:nth-child(2){grid-column:5 / 9}.tcol:nth-child(3){grid-column:9 / 13}}
+.tcol--whale{background:var(--ink-2);box-shadow:inset 0 0 0 1px var(--line-2)}
+.tcol .tier{align-self:flex-start}
+.tcol__v{display:flex;flex-direction:column;gap:16px}
+.tcol ul{display:flex;flex-direction:column;gap:12px}
+.tcol li{display:flex;align-items:flex-start;gap:12px}
+.tiers__foot{margin-top:32px;row-gap:24px;align-items:center}
+
+/* ---------- 7 · sources and trust ---------- */
+.dia{display:flex;flex-direction:column}
+.dia__row{display:grid;grid-template-columns:minmax(0,1fr);row-gap:0}
+.dia__n{display:flex;align-items:center;gap:16px;padding:24px;background:var(--ink-1);box-shadow:inset 0 0 0 1px var(--line-1);min-width:0}
+.dia__n > .stack{min-width:0}
+.dia__n--c{background:var(--ink-2);box-shadow:inset 0 0 0 1px var(--line-2)}
+.dia__n--e{box-shadow:none;border:1px dashed var(--line-2);align-items:flex-start}
+.dia__ic{flex:none;display:inline-grid;place-items:center;width:48px;height:48px;border-radius:50%;background:var(--ink-3)}
+.dia__mk svg{width:32px;height:32px}
+.dia__w,.dia__v{display:block;justify-self:center;width:2px;height:24px;background:var(--line-2)}
+.dia__v{background:repeating-linear-gradient(180deg,var(--line-2) 0 4px,transparent 4px 8px)}
+.dia__ely{display:grid;grid-template-columns:minmax(0,1fr)}
+@media (min-width:1024px){
+  .dia__row{grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--g);align-items:stretch}
+  .dia__row > .dia__n:nth-of-type(1){grid-column:1 / 5}.dia__row > .dia__n:nth-of-type(2){grid-column:5 / 9}.dia__row > .dia__n:nth-of-type(3){grid-column:9 / 13}
+  .dia__row > .dia__w{display:none}
+  .dia__row > .dia__n:not(:last-child){position:relative}
+  .dia__ely{grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--g)}
+  .dia__ely > .dia__v{grid-column:5 / 9}.dia__ely > .dia__n{grid-column:5 / 9}
+}
+/* the links between the three nodes on one line: a hairline across each gutter, drawn by the gutter itself (a real element) */
+@media (min-width:1024px){.dia__row{background:linear-gradient(var(--line-2),var(--line-2)) center / 100% 2px no-repeat}}
+.cells{row-gap:var(--g);margin-top:48px}
+.cell{grid-column:1 / -1;display:flex;flex-direction:column;gap:16px;padding:24px;background:var(--ink-1);box-shadow:inset 0 0 0 1px var(--line-1)}
+@media (min-width:768px) and (max-width:1023px){.cell{grid-column:span 4}.cell:last-child{grid-column:1 / -1}}
+@media (min-width:1024px){.cell{grid-column:span 4}}
+.cell__ic{display:inline-grid;place-items:center;align-self:flex-start;width:40px;height:40px;border-radius:50%;background:var(--ink-3);color:var(--t-1)}
+.cell__ic > .coin{box-shadow:none}
+@media (min-width:1440px){.cell__ic{width:48px;height:48px}}
+
+/* ---------- 8 · FAQ teaser ---------- */
+.faq__g{row-gap:48px}
+.faq__all{align-self:flex-start}
+.faq details::before{content:"";display:block;height:1px;background:var(--line-1)}
+.faq summary{display:flex;justify-content:space-between;align-items:center;gap:24px;min-height:64px;padding-block:16px}
+.faq summary .ui{transition:transform .28s var(--ease)}
+.faq details[open] summary .ui{transform:rotate(45deg)}
+.faq .ans{padding-bottom:24px;max-width:30em;color:var(--t-2)}
+
+/* ---------- 9 · final ---------- */
+.final__g{row-gap:48px;align-items:end}
+.w-fig{width:136px}
+
+@media (prefers-reduced-motion:reduce){
+  .lyr > i,.duo__ch > i,.duo__ch > i > b,.stage.is-ready .sweep,.duo__fig.tick > .flash{animation:none!important}
+  .duo__ch > i{opacity:0}
+  .lyr{transform:none!important}
+  .how__step,.sc,.how__bar > i,.tile__paint{transition:none!important}
+}
+.t-small .vm,.t-body .vm{width:16px;height:16px;display:inline-block;vertical-align:-2px;margin-inline:4px}
+.t-h2 .vm{width:.64em;height:.64em;display:inline-block;vertical-align:-.04em;margin-inline:8px}
+.t-h2 .vm img,.t-small .vm img,.t-body .vm img{width:100%;height:100%}
+@media (max-width:767px){.tile__sp{display:none}}
+@media (max-width:767px){.tile__art{padding:12px}}
+@media (min-width:768px){.tile__art{aspect-ratio:1/1;min-height:0}}
+/* phones / tablets: the hero painting fills the top of the stage and fades out before its end (the stage is not one picture
+   covering the screen; the words and the card stand on ink) */
+.hero .lyr{inset:-48px -48px auto -48px;height:min(70%,70vh);-webkit-mask-image:linear-gradient(180deg,#000 60%,transparent);mask-image:linear-gradient(180deg,#000 60%,transparent)}

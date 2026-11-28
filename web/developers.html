@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="px:brand" content="__BRAND__"><meta name="px:x" content="__X_HANDLE__">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>__BRAND__</title>
+<meta name="description" content="">
+<meta name="theme-color" content="#060607">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/strings.json" as="fetch" crossorigin>
+<link rel="preload" href="/iconset.js" as="script">
+<link rel="preload" href="/core.js" as="script">
+<link rel="preload" href="/scene.js" as="script">
+<link rel="preload" href="/developers.js" as="script">
+<link rel="expect" href="#pe" blocking="render">
+<link rel="stylesheet" href="/base.css">
+<link rel="stylesheet" href="/pages.css">
+<link rel="stylesheet" href="/developers.css">
+<script src="/fonts.js"></script>
+<script src="/strings.js"></script>
+<script src="/early.js"></script>
+</head>
+<body data-page="developers">
+<a class="skip t-ui" href="#main" data-s="a11y.skip">Skip to content</a>
+<header class="pbar"></header>
+<main id="main" tabindex="-1">
+<section class="stage phead phead--short" data-stage>
+  <div class="lyr lyr--sea" data-depth=".12"><i></i></div><div class="lyr lyr--crest" data-depth=".28"><i></i></div><div class="light"></div><div class="scan"></div><div class="fade"></div><div class="sweep"></div>
+  <div class="wrap"><div class="g"><div class="stack gap-24" style="--cd:1/9">
+    <h1 class="t-h1" data-s="dev.title">Open API: every funding gap between Hyperliquid and Lighter.</h1>
+    <p class="t-lead measure" data-s="dev.sub">193 markets as plain JSON, no sign-in and no API key. Anyone can build on it.</p>
+  </div></div></div>
+</section>
+<div class="wrap pg dvp">
+
+  <section class="g dv" id="endpoints" aria-labelledby="dvEpH">
+    <div class="dv__h" style="--cd:1/13"><h2 class="t-h2" id="dvEpH" data-s="dev.endpoints.title">Endpoints</h2></div>
+    <div class="dv__b stack gap-24" style="--cd:1/10">
+      <p class="t-body c-2" data-s="dev.endpoints.note">All GET, all JSON, base URL https://hyduo.xyz. Rates are % per hour, times are unix seconds.</p>
+      <ul class="ep">
+        <li class="ep__i" data-ep="dev.ep.state.desc"><div class="ep__h"><span class="t-label ep__m">GET</span><code class="t-name c-1" translate="no">/api/state</code></div><p class="t-body c-2" data-s="dev.ep.state.desc">Everything at once: every pair with both funding rates and the gap, plus counts, exchange health and the token.</p></li>
+        <li class="ep__i" data-ep="dev.ep.alerts.desc"><div class="ep__h"><span class="t-label ep__m">GET</span><code class="t-name c-1" translate="no">/api/alerts</code></div><p class="t-body c-2" data-s="dev.ep.alerts.desc">Alerts, newest first: all open ones and the latest closed ones from the last 7 days. Page back with before, before_id and limit (up to 500).</p></li>
+        <li class="ep__i" data-ep="dev.ep.pair.desc"><div class="ep__h"><span class="t-label ep__m">GET</span><code class="t-name c-1" translate="no">/api/pair/{key}</code></div><p class="t-body c-2" data-s="dev.ep.pair.desc">One market by its key, like BTC--BTC: the pair, its last 24 settled hours and up to 20 of its alerts.</p></li>
+        <li class="ep__i" data-ep="dev.ep.token.desc"><div class="ep__h"><span class="t-label ep__m">GET</span><code class="t-name c-1" translate="no">/api/token</code></div><p class="t-body c-2" data-s="dev.ep.token.desc">The $HYDUO contract on Elysium, whether tiers are on, the tier thresholds and the price used to count them.</p></li>
+        <li class="ep__i" data-ep="dev.ep.config.desc"><div class="ep__h"><span class="t-label ep__m">GET</span><code class="t-name c-1" translate="no">/api/config</code></div><p class="t-body c-2" data-s="dev.ep.config.desc">Site basics: brand, X account, ticker, Telegram bot and which features are on.</p></li>
+        <li class="ep__i" data-ep="dev.ep.health.desc"><div class="ep__h"><span class="t-label ep__m">GET</span><code class="t-name c-1" translate="no">/healthz</code></div><p class="t-body c-2" data-s="dev.ep.health.desc">A quick check that the engine runs and both exchanges answer. Returns 503 if the engine has stopped.</p></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="g dv" id="try" aria-labelledby="dvExH">
+    <div class="dv__h" style="--cd:1/13"><h2 class="t-h2" id="dvExH" data-s="dev.example.title">Try it</h2></div>
+    <div class="dv__b stack gap-48" style="--cd:1/10">
+      <div class="cb">
+        <div class="cb__h"><p class="t-small" id="cbCurlC" data-s="dev.example.curl">From a terminal</p><button class="btn btn--row" type="button" data-btn="row" data-copy="cbCurl" aria-describedby="cbCurlC"><span data-ic="copy"></span><span data-cl data-s="tiers.ca.copy">Copy</span></button></div>
+        <pre class="cb__pre t-small" id="cbCurl" tabindex="0" aria-labelledby="cbCurlC" translate="no"><code>curl -s https://hyduo.xyz/api/state</code></pre>
+      </div>
+      <div class="cb">
+        <div class="cb__h"><p class="t-small" id="cbJsC" data-s="dev.example.js">From Node or any server-side script</p><button class="btn btn--row" type="button" data-btn="row" data-copy="cbJs" aria-describedby="cbJsC"><span data-ic="copy"></span><span data-cl data-s="tiers.ca.copy">Copy</span></button></div>
+        <pre class="cb__pre t-small" id="cbJs" tabindex="0" aria-labelledby="cbJsC" translate="no"><code>const res = await fetch('https://hyduo.xyz/api/state');
+const { pairs } = await res.json();
+
+// the widest gap among markets with enough open interest and volume
+const best = pairs
+  .filter((p) =&gt; p.liquid &amp;&amp; p.net != null)
+  .sort((a, b) =&gt; b.net - a.net)[0];
+
+const asOf = new Date((best.as_of ?? best.read_at) * 1000);
+console.log(`${best.sym}: long ${best.long}, short ${best.short}`);
+console.log(`net ${best.net} % per hour, rates as of ${asOf.toISOString()}`);</code></pre>
+      </div>
+      <div class="cb">
+        <div class="cb__h"><p class="t-small" id="cbJsonC" data-s="dev.example.json">Response, trimmed to one pair</p></div>
+        <pre class="cb__pre t-small" id="cbJson" tabindex="0" aria-labelledby="cbJsonC" translate="no"><code>{ "at": 1795873478.58, "cycle": 276, "view": "free",
+  "data_ok": true, "cycle_age_s": 8, "next_funding_s": 912,
+  "counts": { "pairs": 193, "liquid": 115, "hot": 3, "best_net": 0.0248336 },
+  "pairs": [
+    { "key": "xyz_IREN--IREN", "sym": "IREN", "cls": "stock",
+      "hl": { "name": "xyz:IREN", "f": -0.0139416, "px": 13.56,
+              "oi": 13098127, "vol": 5689045, "taker": 0.009 },
+      "lt": { "name": "IREN", "f": 0.0004, "px": 13.628,
+              "oi": 1368671, "vol": 146415, "taker": 0.0 },
+      "long": "hl", "short": "lt",
+      "net": 0.0143416, "fees_pct": 0.018, "payback_h": 1.26,
+      "liquid": true, "hot": true, "fresh": true,
+      "delayed": true, "delay_s": 1800, "as_of": 1795871678.59,
+      "age_s": 10, "stale": false } ] }</code></pre>
+      </div>
+      <p class="t-body c-2" data-s="dev.example.note">The data refreshes every 30 seconds, so asking more often gets you nothing new.</p>
+    </div>
+  </section>
+
+  <section class="g dv" id="agents" aria-labelledby="dvAgH">
+    <div class="dv__h" style="--cd:1/13"><h2 class="t-h2" id="dvAgH" data-s="dev.agents.title">For AI agents</h2></div>
+    <div class="dv__b stack gap-24" style="--cd:1/10">
+      <p class="t-body c-2" id="cbAgentC" data-s="dev.agents.body">Paste this into your agent's instructions. It can then find the widest gaps, check a market's last 24 hours or watch for new alerts. Any agent that can make a web request works.</p>
+      <div class="cb">
+        <pre class="cb__pre cb__pre--wrap t-small" id="cbAgent" tabindex="0" aria-labelledby="cbAgentC" translate="no" data-s="dev.agents.prompt">You can read Hyduo's open API at https://hyduo.xyz. GET only, JSON, no key.
+
+Endpoints:
+- /api/state: every pair. Read pairs[] for the funding gap on each market.
+- /api/pair/{key}: one market with its last 24 settled hours and its alerts. Keys look like BTC--BTC or xyz_IREN--IREN.
+- /api/alerts: open alerts and recent closed ones, newest first.
+
+Fields on a pair:
+- key, sym: the market id and its ticker.
+- hl.f, lt.f: funding on Hyperliquid and on Lighter, % per hour. Plus means longs pay shorts.
+- net: the gap between the two rates, % per hour per leg, for the legs named in long and short.
+- long, short: which exchange to go long on and which to short (hl = Hyperliquid, lt = Lighter).
+- payback_h: hours of the current gap it takes to cover the trading fees on both legs.
+- hl.px, lt.px, hl.oi, lt.oi, hl.vol, lt.vol: price, open interest and 24 h volume in $ on each exchange.
+- delayed, as_of: without sign-in the rates, gaps and alerts are delayed. as_of is the unix time the rates are from: 5 min behind for crypto, 30 min behind for stocks, commodities, indices and FX. Prices, open interest and volume are live.
+
+Rules:
+- Ask at most once every 10 to 30 seconds. The data refreshes every 30 seconds.
+- Always say how old the rates are, using as_of.
+- Funding resets every hour and can flip. Trades happen on Hyperliquid and Lighter.
+- This is data, not financial advice.</pre>
+      </div>
+      <div class="acts"><button class="btn btn--row" type="button" data-btn="row" data-copy="cbAgent" aria-describedby="cbAgentC"><span data-ic="copy"></span><span data-cl data-s="tiers.ca.copy">Copy</span></button></div>
+    </div>
+  </section>
+
+  <section class="g dv" id="limits" aria-labelledby="dvLmH">
+    <div class="dv__h" style="--cd:1/13"><h2 class="t-h2" id="dvLmH" data-s="dev.limits.title">Before you build</h2></div>
+    <ul class="dv__b ln" style="--cd:1/10">
+      <li class="ln__i" data-ln="dev.limits.1"><p class="t-body c-1" data-s="dev.limits.1">Fair use: at most one request every 10–30 s. There's no hard limit, so please keep it polite.</p></li>
+      <li class="ln__i" data-ln="dev.limits.2"><p class="t-body c-1" data-s="dev.limits.2">Rates, gaps and alerts are 5 min behind for crypto and 30 min behind for stocks, commodities, indices and FX. Prices, open interest and volume are live. Real‑time gaps are for Holders signed in on the site.</p></li>
+      <li class="ln__i" data-ln="dev.limits.3"><p class="t-body c-1" data-s="dev.limits.3">The data comes as is, with no uptime promise, and it's not financial advice. Trades happen on Hyperliquid and Lighter, never through this API.</p></li>
+      <li class="ln__i" data-ln="dev.cors"><p class="t-body c-1" data-s="dev.cors">Made for servers, bots and AI agents. Browsers on other sites can't read it, so call it from your backend.</p></li>
+    </ul>
+  </section>
+
+  <section class="g dv" id="fields" aria-labelledby="dvFdH">
+    <div class="dv__h" style="--cd:1/13"><h2 class="t-h2" id="dvFdH" data-s="dev.fields.title">Fields</h2></div>
+    <dl class="dv__b fd" style="--cd:1/10">
+      <div class="fd__i" data-ctx="row" data-fd="dev.field.key"><dt class="t-name c-1" translate="no">key</dt><dd class="t-body c-2" data-s="dev.field.key">Market id, like BTC--BTC or xyz_IREN--IREN. Use it in /api/pair/{key}.</dd></div>
+      <div class="fd__i" data-ctx="row" data-fd="dev.field.sym"><dt class="fd__n"><span class="t-name c-1" translate="no">sym</span><span class="fd__mk" data-mk="BTC IREN"></span></dt><dd class="t-body c-2" data-s="dev.field.sym">The ticker, like BTC or IREN.</dd></div>
+      <div class="fd__i" data-ctx="row" data-fd="dev.field.hl.f"><dt class="t-name c-1" translate="no">hl.f</dt><dd class="t-body c-2" data-s="dev.field.hl.f">Funding on Hyperliquid, % per hour. Plus means longs pay shorts.</dd></div>
+      <div class="fd__i" data-ctx="row" data-fd="dev.field.lt.f"><dt class="t-name c-1" translate="no">lt.f</dt><dd class="t-body c-2" data-s="dev.field.lt.f">Funding on Lighter, % per hour.</dd></div>
+      <div class="fd__i" data-ctx="row" data-fd="dev.field.net"><dt class="t-name c-1" translate="no">net</dt><dd class="t-body c-2" data-s="dev.field.net">The gap between the two rates, % per hour per leg, for the legs named in long and short.</dd></div>
+      <div class="fd__i" data-ctx="row" data-fd="dev.field.long"><dt class="t-name c-1" translate="no">long</dt><dd class="t-body c-2" data-s="dev.field.long">Where to go long: hl (Hyperliquid) or lt (Lighter).</dd></div>
+      <div class="fd__i" data-ctx="row" data-fd="dev.field.short"><dt class="t-name c-1" translate="no">short</dt><dd class="t-body c-2" data-s="dev.field.short">Where to go short: hl or lt.</dd></div>
+      <div class="fd__i" data-ctx="row" data-fd="dev.field.payback_h"><dt class="t-name c-1" translate="no">payback_h</dt><dd class="t-body c-2" data-s="dev.field.payback_h">Hours at this gap it takes to cover the trading fees on both legs, in and out.</dd></div>
+      <div class="fd__i" data-ctx="row" data-fd="dev.field.delayed"><dt class="t-name c-1" translate="no">delayed</dt><dd class="t-body c-2" data-s="dev.field.delayed">true when the rates are delayed, which is always the case without sign-in.</dd></div>
+      <div class="fd__i" data-ctx="row" data-fd="dev.field.as_of"><dt class="t-name c-1" translate="no">as_of</dt><dd class="t-body c-2" data-s="dev.field.as_of">Unix time the delayed rates are from.</dd></div>
+      <div class="fd__i" data-ctx="row" data-fd="dev.field.px"><dt class="t-name c-1" translate="no">hl.px, lt.px</dt><dd class="t-body c-2" data-s="dev.field.px">Price on each exchange (hl.px, lt.px). Live.</dd></div>
+      <div class="fd__i" data-ctx="row" data-fd="dev.field.oi"><dt class="t-name c-1" translate="no">hl.oi, lt.oi</dt><dd class="t-body c-2" data-s="dev.field.oi">Open interest in $ on each exchange. Live.</dd></div>
+      <div class="fd__i" data-ctx="row" data-fd="dev.field.vol"><dt class="t-name c-1" translate="no">hl.vol, lt.vol</dt><dd class="t-body c-2" data-s="dev.field.vol">24 h volume in $ on each exchange. Live.</dd></div>
+    </dl>
+  </section>
+
+</div>
+</main>
+<footer class="foot"></footer>
+<script src="/iconset.js"></script>
+<script src="/core.js"></script>
+<script src="/scene.js"></script>
+<script src="/developers.js"></script>
+<span id="pe" hidden></span>
+</body>
+</html>
