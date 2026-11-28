@@ -10,7 +10,8 @@
 .atop__in{height:64px;align-items:center}
 @media (min-width:768px){.atop__in{height:72px}}
 .atop__brand{display:flex;align-items:center;grid-column:1 / 3}
-.atop__r{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;grid-column:3 / -1}
+.atop__r{display:flex;align-items:center;justify-content:flex-start;gap:8px;min-width:0;grid-column:3 / -1}
+.atop__r>.btn--icon{margin-left:auto}
 @media (min-width:768px){.atop__brand{grid-column:1 / 3}.atop__r{grid-column:3 / -1;gap:16px}}
 @media (min-width:1024px){.atop__q{display:block;grid-column:3 / 7}.atop__r{grid-column:7 / 13;justify-content:flex-end}}
 .qbtn{display:flex;align-items:center;gap:12px;width:100%;height:48px;padding:12px 16px;border-radius:2px;background:var(--ink-2);box-shadow:inset 0 0 0 1px var(--line-1);color:var(--t-2);
@@ -90,6 +91,7 @@
 .gs__ring{flex:none;display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--line-2);color:var(--ink-0)}
 .gs__i.done{color:var(--t-1)}
 .gs__i.done .gs__ring{background:var(--t-1)}
+.gs__i > span{text-wrap:balance}
 .gs__ring .ui{width:16px;height:16px}
 /* phone: «Get set up» is one line — the label, the next step, Hide — so the first screen reaches the gaps */
 @media (max-width:767px){
@@ -333,9 +335,7 @@ tr.is-link:focus-visible{outline-offset:-2px}
 /* the search field focus: a 2 px accent ring */
 .filters .field:focus-within{box-shadow:inset 0 0 0 2px var(--acc)}
 
-/* ---------- compact cabinet.
-   Refs: Refero 8095e63c (Kraken markets: one-line rows, a thin notice strip), 7e48ec24 (Stocktwits: dense two-line symbol rows,
-   compact side list); level: a premium funding board (62 px rows). Rows 64: market = ticker line + legs line, every other cell one line. ---- */
+/* ---------- compact cabinet: one-line board rows from 768, compact side menu and rail ---------- */
 @media (min-width:1024px){.ashell{padding-top:32px}.side{top:104px}}
 .amain,.aview{gap:24px}
 .ahead{gap:12px}
@@ -431,7 +431,7 @@ tr.is-link:focus-visible{outline-offset:-2px}
 .tk > .tk__collect{margin-top:8px}
 /* Open · Ended keeps its room before the alerts land (the pager under it never moves) */
 .boardp__f > .seg{min-height:var(--h-seg)}
-/* batch 2: the rail is the ticket alone; activity and exchanges follow the detail in the main column */
+/* the rail is the ticket alone; activity and exchanges follow the detail in the main column */
 .amore{display:contents}
 .tk__mbtn{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;padding:0;text-align:left;color:var(--t-1);box-shadow:inset 0 1px 0 var(--line-1)}
 .tk__mbtn::after{content:"+";color:var(--t-2)}
@@ -457,6 +457,32 @@ tr.is-link:focus-visible{outline-offset:-2px}
 /* Details is the last part of the ticket: opening it pushes nothing; 16 px from the text above it */
 .tk__more{margin-top:8px}
 .tk__well{row-gap:24px}
+/* ≤ 1023 on Live gaps / All markets the ticket and the detail live in the sheet a row opens — not inline under the board too */
+@media (max-width:1439px){#main[data-v="alerts"] #detail,#main[data-v="pairs"] #detail{display:none}.ashell__g:not(.norail) > .rail{display:none}}
+/* phones / tablets: Liquid only and the search share one line under the class chips */
+@media (max-width:1023px){.filters > .grp{width:auto;flex:1 1 120px;min-width:0}.filters > .liq{margin-right:0}}
+/* /app/pairs phones: search + «Filters» in one row; the classes wrap inside the Filters sheet */
+.filters--ph{flex-wrap:nowrap;column-gap:8px}
+.filters--ph > .grp{flex:1 1 auto;width:auto;min-width:0}
+.filters--ph .field{height:44px}
+.pfbtn{flex:none;display:inline-flex;align-items:center;gap:8px;white-space:nowrap;height:44px;padding-block:0}
+.filters__cls--wrap{flex-direction:column;flex-wrap:nowrap;gap:16px;overflow:visible;-webkit-mask-image:none;mask-image:none}
+.filters__cls--wrap > button{justify-content:flex-start;padding-inline:16px}
+#sub[hidden]{display:none}
+/* page head: the freshness line only on the boards (Live gaps, All markets) */
+#vs[hidden]{display:none}
+/* /app/telegram: the preview is the bot's own message, at a message's width; long names wrap inside their column */
+.tgmsg{display:flex;flex-direction:column;gap:12px}
+.tgmsg > .btn{align-self:flex-start;margin-top:8px}
+@media (min-width:768px){.tgprev{max-width:480px}}
+.tstep > .t-ui,.tgl-row > .t-body{overflow-wrap:anywhere;min-width:0}
+@media (max-width:767px){.tsteps{gap:12px}.tstep{gap:8px;padding-top:12px}}
+/* /app/settings: statuses and buttons on the right edge (one axis for keys and funds), one row height, no empty message gap */
+.kv--mid{align-items:center}
+.kv--mid > dd{display:flex;justify-content:flex-end;align-items:center;gap:8px}
+#keys .kv--mid > dt,#keys .kv--mid > dd{min-height:var(--h-row)}
+#kMsg:empty{display:none}
+@media (max-width:767px){.panelx__h > .tier{align-self:flex-start}}
 /* hotfix 3: the gap figure stays on one line at ≥ 768: «$ / h» and «% / h» side by side, the column sized for the widest
    figure the formatter makes («−$99.99 / h −0.9999%», 20 mono characters = 175 px). The gap and fees cells drop their left
    padding (both are right-aligned; the 8 px right padding of the cell before them is the gap between columns), the gap column takes
@@ -478,3 +504,38 @@ tr.is-link:focus-visible{outline-offset:-2px}
    one under the other (full width) when they do not */
 .tk__manual{display:flex;flex-wrap:wrap}
 .tk__manual > .btn{flex:1 1 0;width:auto;min-width:max-content}
+/* 1024–1439: the ticket is not next to the board (the rail would stand under the whole column), so the trade bar carries the selected
+   market at the bottom of the window (no tab bar here) and opens the sheet; the page keeps the bar's 80 px free at its end */
+@media (min-width:1024px) and (max-width:1439px){
+  body[data-page="app"] .tbar{display:block;bottom:env(safe-area-inset-bottom)}
+  body[data-page="app"].has-tb{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+}
+/* the market cell never breaks a word: «Ended · gap faded» stays whole */
+.tbl .nm__l2 > .t-small{overflow-wrap:normal;white-space:nowrap}
+/* side menu: every item keeps the dot's slot, so the current page's label does not move 8 px right of the others */
+.sitem > .lidot{width:8px}
+/* board footer ≥ 1024: Open / Ended and the pager share one line (both fit; the pager used to drop to a second line) */
+@media (min-width:1024px){.boardp__f > .seg + .row{flex-basis:auto}}
+/* the detail's links: one per line wherever the detail lives in the sheet (≤ 1439), side by side next to the board from 1440 */
+@media (max-width:1439px){.dlinks > .btn{flex:1 1 100%}}
+/* presets: the Whale badge of Auto-close sits after the words, and under them without an indent when it wraps */
+.tgl__t{display:flex;flex-wrap:wrap;align-items:center;column-gap:12px;row-gap:8px}
+.tgl__b{margin-left:0}
+/* board rows keep one height: the hot dot is as tall as the name line; Same side is the bar (its words are the tip / accessible name),
+   so the column is the bar's width at every width; the row's delay badge shows from 1024 (768–1023: the banner and the row's name say it) */
+.tbl .nm .row > .lidot{height:auto;align-self:center}
+@media (min-width:768px){.tbl .w-st{width:104px}.stcell > .t-small{display:none}}
+@media (min-width:768px) and (max-width:1023px){.tbl .nm .dly{display:none}}
+/* Alert activity: «over 59 min ago» stays one line */
+#actList td[data-col="w"]{white-space:nowrap}
+#actList col.w-pb{width:136px}
+/* ⌘K on phones: the legs are marks only (arrows + exchange marks), so a long name and its legs stay inside the row */
+@media (max-width:767px){.ck__it .legs__t{display:none}}
+/* All markets ≥ 768: the five class chips fit the row (12 px side padding), no sideways scroll at 1440–2560 */
+@media (min-width:768px){.filters__cls:not(.filters__cls--wrap) > button{padding-inline:12px}}
+/* presets on phones: the market chips two by two, each half the row */
+@media (max-width:767px){.editor .chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.editor .chips > .chip{justify-content:flex-start}}
+/* «Commodities» needs 164 px with its check box: below 414 the 2 × 2 grid is too narrow, one chip per row */
+@media (max-width:413px){.editor .chips{grid-template-columns:minmax(0,1fr)}}
+/* hints and step lines: no one-word last line */
+.hint,.tstep > .t-ui{text-wrap:pretty}

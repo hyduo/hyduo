@@ -34,7 +34,10 @@
     ['#rates', '#chart', '#stats', '#palP', '#tkHost'].forEach((q) => { const el = $(q); if (el) el.hidden = false; });
     head(p); rates(p);
     put($('#chart'), PX.chartHtml(D.hours || []));
-    put($('#stats'), PX.statsHtml(p));
+    put($('#stats'), `<h2 class="t-h3">${esc(S('pair.stats.title', 'On each exchange'))}</h2>${PX.statsHtml(p)}`);
+    // why this market sends no alert although it may show a gap — said where the alerts are (thin books, or a gap under the alert line)
+    const why = !p.liquid ? S('pair.rates.thin', '') : hasGap(p) && !p.hot ? S('pair.rates.small', '') : '', pw = $('#palWhy');
+    if (pw) { const ok = why && !/^pair\.rates\./.test(why); if (pw.textContent !== (ok ? why : '')) pw.textContent = ok ? why : ''; pw.hidden = !ok; }
     pal();
     const host = $('#tkHost'), sig = JSON.stringify([p.net, p.hl.f, p.lt.f, PX.ticketPreset()]);
     if (host.dataset.sig !== sig) { host.dataset.sig = sig; PX.ticket(host, STALE ? { ...p, net: null } : p, { onOpen: () => { location.href = '/app?pair=' + encodeURIComponent(p.key); }, onChange: () => { host.dataset.sig = ''; } }); }
@@ -101,9 +104,7 @@
     // sub = null: no third line (an empty line under every value made the cells a line taller than their words)
     const metric = (lb, val, sub, cls = '') => `<div class="metric"><span class="t-small">${lb}</span><span class="t-numl ${cls}">${val}</span>${sub === null ? '' : `<span class="t-small">${sub || '\u00a0'}</span>`}</div>`;
     // why this market sends no alert although it shows a gap: thin books (under $100k open interest or volume) or a gap under the alert line
-    // (pair.rates.thin / pair.rates.small, why no alert fires here, wait for a slot that is there before the data: a line added with the
-    // data moved the chart, 7-cls)
-    const vm = (vv) => metric(`${venue(vv, 1)}<span>${esc(S('app.alerts.detail.' + vv, vv === 'hl' ? 'Hyperliquid 1h' : 'Lighter 1h'))}</span>`, esc(pct(p[vv].f)), gap ? tag(p.long === vv ? 'long' : 'short') : '');
+    const vm = (vv) => metric(`${venue(vv, 1)}<span>${esc(S('app.alerts.detail.' + vv, vv === 'hl' ? 'Hyperliquid 1h' : 'Lighter 1h'))}</span>`, esc(pct(p[vv].f)), gap ? tag(p.long === vv ? 'long' : 'short') : null);   // no gap: no side, so no (empty) side line
     // a stale read / paused exchange is said once, in the head's status line (a banner here as well grew this panel when it landed)
     put($('#rates'), `<div class="rates__h"><h2 class="t-h3">${esc(S('pair.rates.title', 'Funding now, per hour'))}</h2><span class="rates__nx"><span class="t-small">${esc(S('pair.stats.next', 'Next funding'))}</span><span class="t-num cd">--:--</span></span></div>
       ${gap ? '' : `<p class="t-body c-2">${esc(S('pair.rates.none', 'No gap right now: both exchanges pay about the same.'))}</p>`}
@@ -155,9 +156,9 @@
     const from = APG * APS + 1, to = APG * APS + rows.length;
     const pager = pages > 1 ? `<div class="row gap-12 pal__pg"><button class="btn btn--icon" type="button" data-btn="icon" data-apg="-1" aria-label="${esc(S('a11y.pager.prev', 'Previous page'))}" ${APG === 0 ? 'disabled' : ''}>${PX.ic('left')}</button><span class="t-small">${esc(S('app.pager.alerts', '{from}–{to} of {n}', { from, to, n: list.length }))}</span><button class="btn btn--icon" type="button" data-btn="icon" data-apg="1" aria-label="${esc(S('a11y.pager.next', 'Next page'))}" ${APG >= pages - 1 ? 'disabled' : ''}>${PX.ic('right')}</button></div>` : '';
     return settle + `<div class="pbox"><table class="tbl tbl--ink2 tbl--fixed" data-table>${PX.TH(cols)}<tbody>${rows.map((a) => { const open = a.ended_at == null;
-      // ≤ 399 an earlier day's time drops the duration (weekday + time + duration took three lines in the narrow column)
-      const dy = day(a.fired_at), when = [dy + clock(a.fired_at), open || (dy && innerWidth < 400) ? null : dur(a.ended_at - a.fired_at)].filter(Boolean).join(' · ').replace(/(\d) (h|min|s|UTC)\b/g, '$1 $2');
-      return `<tr><td data-col="w"><span class="stack gap-12"><span class="${innerWidth < 768 ? 't-small c-1' : 't-ui'}${open ? ' c-acc' : ''}">${esc(open ? S('app.alerts.detail.fired', 'Opened {time}', { time: ago(a.fired_at) }) : S('app.alerts.ended', 'Ended · {reason}', { reason: PX.reasonTxt(a.end_reason) }))}</span><span class="t-small" data-req="alert-time">${esc(when)}</span></span></td>
+      // ≤ 767 the narrow «When» column says status + time only (no «N h ago», no duration): a cell with a figure never wraps (rule 28)
+      const dy = day(a.fired_at), when = [dy + clock(a.fired_at), open || innerWidth < 768 ? null : dur(a.ended_at - a.fired_at)].filter(Boolean).join(' · ').replace(/(\d) (h|min|s|UTC)\b/g, '$1 $2');
+      return `<tr><td data-col="w"><span class="stack gap-12"><span class="${innerWidth < 768 ? 't-small c-1' : 't-ui'}${open ? ' c-acc' : ''}">${esc(open ? S('app.alerts.detail.fired', 'Opened {time}', { time: innerWidth < 768 ? '' : ago(a.fired_at) }).trim() : S('app.alerts.ended', 'Ended · {reason}', { reason: PX.reasonTxt(a.end_reason) }))}</span><span class="t-small" data-req="alert-time">${esc(when)}</span></span></td>
         <td data-col="g" class="r"><span class="fig"><span class="t-num">${esc(pct(a.net) + ' / h')}</span><span class="t-small">${(a.peak_net ?? a.net) === a.net ? '\u00a0' : esc(innerWidth < 768 ? S('app.alerts.detail.peak', 'Peak {net_pct_h}% / h', { net_pct_h: pct(a.peak_net ?? a.net).replace('%', '') }).replace(/\u00a0\/\u00a0h$/, '') : S('app.alerts.detail.peak', 'Peak {net_pct_h}% / h', { net_pct_h: pct(a.peak_net ?? a.net).replace('%', '') }))}</span></span></td></tr>`; }).join('')}</tbody></table></div>${pager}`;
   }
   // the widest live gaps of the same class («Stocks: widest gaps now»)

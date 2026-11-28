@@ -51,6 +51,7 @@ body[data-page="pair"] .tk > .tk__mk{display:none}
 .tbl .w-wide{width:200px}
 @media (max-width:767px){.tbl .w-wide{width:144px}#pal .pbox{margin-inline:-16px}}
 .pal__pg{justify-content:flex-end;margin-top:16px}
+@media (min-width:768px){.pal__pg{padding-right:16px}}   /* the pager ends on the figures' right edge (cells keep a 16 px inset) */
 .statst thead th{background:none!important;position:static}
 .tbl .c-3{color:var(--t-2)}
 
@@ -141,7 +142,8 @@ body[data-page="pair"] .tk > .tk__mk{display:none}
 /* what the item needs and runs on: tier chip, then marks — one treatment (32 px disc, 20 px mark); under the text on phones, on the
    right of the first line from 768 (rows keep one rhythm, the marks do not add a line) */
 .rm__bm{grid-column:2;display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:32px}
-@media (min-width:768px){.rm__bm{grid-column:3;grid-row:1;justify-content:flex-end;padding-top:4px}}
+@media (min-width:768px){.rm__bm{grid-column:3;grid-row:1;justify-content:flex-end;padding-top:4px}
+  .rm__i{grid-template-columns:40px minmax(0,1fr) 72px}}   /* marks column one width (two 32 discs), so every text column ends on one line */
 .rm__bm:empty{display:none}
 .rm__tier{display:flex;padding-top:4px}
 .rm__tier[hidden]{display:none}
@@ -153,8 +155,9 @@ body[data-page="pair"] .tk > .tk__mk{display:none}
    (room for «$12,345.67»), head and cells on the same 4 px inset */
 @media (max-width:767px){.statst .w-rate{width:104px}.tbl.statst thead th,.tbl.statst tbody td{padding-inline:4px}.tbl.statst th:first-child,.tbl.statst td:first-child{padding-left:8px}.tbl.statst th:last-child,.tbl.statst td:last-child{padding-right:8px}
   .statst td[data-col="k"] .t-body{white-space:nowrap;font-size:var(--fs-small);line-height:1.45}.statst td .t-num{font-size:var(--fs-nums);line-height:1.4}}
-/* 360: the label column is ~76 px — a label longer than that wraps (one line would run under the figures) */
-@media (max-width:399px){.statst td[data-col="k"] .t-body{white-space:normal}}
+/* ≤ 399: value columns 96 (room for «$12,345.67»), so the label column keeps «Open interest» / «24 h volume» on one line (rule 28: a
+   cell with a figure never wraps, rows one height) */
+@media (max-width:399px){.statst .w-rate{width:96px}}
 /* /token kicker over the painting: t-2 (t-3 measured 2.2–3.97 there) */
 #tkKick .t-label{color:var(--t-2)}
 
@@ -197,3 +200,6 @@ body[data-page="pair"] .tk > .tk__mk{display:none}
 /* 768–1279: the three tier cards side by side (the table's feature column is too narrow there: three-line features, wrapped heads) */
 @media (max-width:1279px){.tcards{display:flex}.tbox{display:none}}
 @media (min-width:768px) and (max-width:1279px){.tcards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}}
+
+/* /pair 1024–1279 (r4): the ticket rail was 4 columns (293 px) — figures broke mid-digit, «over 48 h» wrapped; 5 columns there */
+@media (min-width:1024px) and (max-width:1279px){#pmain,body[data-page="pair"] .phd{--cd:1/8 !important}#tkHost{--cd:8/13 !important}}

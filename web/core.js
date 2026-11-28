@@ -90,9 +90,8 @@
   const kmoney = (n) => (n >= 1000 && n % 1000 === 0 ? '$' + n / 1000 + 'k' : money(n));
   // words inside a figure («over», «under») are set in sans (mono carries figures only)
   const wordsSans = (t) => esc(t).replace(/([A-Za-z]{3,})/g, (w) => (w === 'UTC' ? w : '<span class="sw">' + w + '</span>'));
-  // «over 48 h»: the word is a tight sans prefix (its space is inside it, not a wide mono space), «48 h» keeps the number's right edge
-  const hrsW = (t) => wordsSans(t).replace(/<\/span> /g, '\u00a0</span>').replace(/(\d) (\S+)$/, '$1\u00a0$2');
-  const hrs = (h) => (h == null || !isFinite(h) ? '—' : h > 48 ? hrsW(S('fmt.hours_over', 'over 48 h')) : h < 0.1 ? hrsW(S('fmt.hours_under', 'under 0.1 h')) : h.toFixed(1) + '\u00a0h');
+  // hours as one figure in one role (no «over» / «under» words in another face on another baseline): 466 h, 12.5 h, <0.1 h
+  const hrs = (h) => (h == null || !isFinite(h) ? '—' : h < 0.1 ? '<0.1\u00a0h' : (h >= 100 ? Math.round(h).toLocaleString('en-US') : h.toFixed(1)) + '\u00a0h');
   const mmss = (s) => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
   const big = (x) => (x >= 1e9 ? '$' + (x / 1e9).toFixed(1) + 'B' : x >= 1e6 ? '$' + (x / 1e6).toFixed(1) + 'M' : x >= 1e3 ? '$' + (x / 1e3).toFixed(0) + 'K' : '$' + Math.round(x));
   let SKEW = 0;
@@ -193,10 +192,11 @@
   const vname = (v, size = '') => `<span class="row gap-8">${venue(v, 1, size)}<span>${VN[v]}</span></span>`;
   const NET = `<img class="netmark" src="/img/elysium.svg" alt="" width="24" height="24">`;
   // «Built on [Elysium mark] Elysium»: the words are the copy (hero.built / footer.built / token.where.built); the mark sits before «Elysium»
-  const built = (id) => { const t = S(id, 'Built on Elysium'); const i = t.lastIndexOf('Elysium');
-    return i < 0 ? `<span>${esc(t)}</span>` : `<span class="net row gap-8"><span>${esc(t.slice(0, i).trim())}</span>${NET}<span>${esc(t.slice(i))}</span></span>`; };
+  const built = (id, cls = '') => { const t = S(id, 'Built on Elysium'); const i = t.lastIndexOf('Elysium');
+    return i < 0 ? `<span${cls ? ` class="${cls}"` : ''}>${esc(t)}</span>` : `<span class="net row gap-8${cls ? ' ' + cls : ''}"><span>${esc(t.slice(0, i).trim())}</span>${NET}<span>${esc(t.slice(i))}</span></span>`; };
   // a marketer line with [HL] / [L] where the exchange's mark goes
-  const marksH = (t) => esc(t).replace(/\[HL\](?=\s*Hyperliquid)/g, venue('hl', 1)).replace(/\[L\](?=\s*Lighter)/g, venue('lt', 1)).replace(/\[HL\]/g, venue('hl')).replace(/\[L\]/g, venue('lt'));
+  // (a mark followed by its name is one nowrap unit: «[HL]» never ends a line with «Hyperliquid» on the next)
+  const marksH = (t) => esc(t).replace(/\[HL\](\s*)Hyperliquid/g, (m, sp) => `<span class="nw">${venue('hl', 1)}${sp}Hyperliquid</span>`).replace(/\[L\](\s*)Lighter/g, (m, sp) => `<span class="nw">${venue('lt', 1)}${sp}Lighter</span>`).replace(/\[HL\]/g, venue('hl')).replace(/\[L\]/g, venue('lt'));
   const marks = (t) => String(t).split(/(\[HL\]|\[L\])/).map((x, i, a) => (x === '[HL]' ? venue('hl', /^\s*Hyperliquid/.test(a[i + 1] || '')) : x === '[L]' ? venue('lt', /^\s*Lighter/.test(a[i + 1] || '')) : x ? `<span>${esc(x)}</span>` : '')).join('');
   const IC = {
     search: '<circle cx="9" cy="9" r="5.5"/><path d="m13.2 13.2 3.8 3.8"/>',
@@ -279,7 +279,9 @@
   const tradeUrl = (v, m) => v === 'hl'
     ? 'https://app.hyperliquid.xyz/trade/' + encodeURIComponent((m.hl && m.hl.name) || m.hl_name || m.sym)
     : 'https://app.lighter.xyz/trade/' + encodeURIComponent((m.lt && m.lt.name) || m.lt_sym || m.sym);
-  const CLSN = (c) => S('landing4.tag.' + c, { crypto: 'Crypto', stock: 'Stock', commodity: 'Commodity', fx: 'Indices & FX' }[c] || c || '');
+  // the class name; with the market's symbol an fx-class market is named singly: an index (US500, US100) or FX (EURUSD, USDJPY)
+  const CLSN = (c, sym) => (c === 'fx' && sym ? (/^[A-Z]{6}$/.test(String(sym)) ? S('landing4.tag.fx_one', 'FX') : S('landing4.tag.index', 'Index'))
+    : S('landing4.tag.' + c, { crypto: 'Crypto', stock: 'Stock', commodity: 'Commodity', fx: 'Indices & FX' }[c] || c || ''));
 
   // steady: 24 ticks, one per settled hour; the lit ones paid in the current direction (stab = {hours, held})
   function steady(sb, n = 24) {
@@ -407,9 +409,9 @@
     // brand + one line + «Built on Elysium» (nothing under the badge saying the same) · two link columns of four (App · All markets · Token · FAQ · Roadmap | Developers · GitHub · Telegram bot · X) · the CA · legal (the network line is the badge)
     if (f) f.innerHTML = `${here === 'notfound' ? '' : '<div class="frieze" aria-hidden="true"></div>'}
       <div class="wrap"><div class="g foot__cols">
-        <div class="stack gap-16" style="--ct:1/5;--cd:1/5">${brandLink('/')}<p class="t-small">${esc(S('footer.tagline', ''))}</p>${built('footer.built')}</div>
-        <nav class="foot__links" style="--c:1/3;--ct:5/7;--cd:6/8" aria-label="${esc(S('footer.links.title', 'Hyduo'))}"><a class="t-ui" href="/app">${esc(S('footer.links.app', 'App'))}</a><a class="t-ui" href="/app/pairs">${esc(S('footer.links.pairs', 'All markets'))}</a><a class="t-ui" href="/token">${esc(S('footer.links.token', 'Token'))}</a><a class="t-ui" href="/faq">${esc(S('footer.links.faq', 'FAQ'))}</a><a class="t-ui" href="/roadmap">${esc(S('footer.links.roadmap', 'Roadmap'))}</a></nav>
-        <nav class="foot__links" style="--c:3/5;--ct:7/9;--cd:8/10" aria-label="${esc(S('nav.menu', 'Menu'))}"><a class="t-ui" href="/developers">${esc(S('footer.links.developers', 'Developers'))}</a><a class="t-ui foot__gh" href="${GHURL}" target="_blank" rel="noopener">${GHMARK}<span>${esc(S('footer.links.github', 'GitHub'))}</span></a><span class="tgbot"></span>${XH ? `<a class="t-ui" href="${xUrl()}" target="_blank" rel="noopener">${esc(S('footer.links.x', 'X'))}</a>` : ''}</nav>
+        <div class="stack gap-16" style="--ct:1/5;--cd:1/5">${brandLink('/')}<p class="t-small">${esc(S('footer.tagline', ''))}</p>${built('footer.built', 't-small')}</div>
+        <nav class="foot__links" style="--c:1/3;--ct:5/7;--cd:6/8" aria-label="${esc(S('a11y.nav.footer', 'Site links'))}"><a class="t-ui" href="/app">${esc(S('footer.links.app', 'App'))}</a><a class="t-ui" href="/app/pairs">${esc(S('footer.links.pairs', 'All markets'))}</a><a class="t-ui" href="/token">${esc(S('footer.links.token', 'Token'))}</a><a class="t-ui" href="/faq">${esc(S('footer.links.faq', 'FAQ'))}</a><a class="t-ui" href="/roadmap">${esc(S('footer.links.roadmap', 'Roadmap'))}</a></nav>
+        <nav class="foot__links" style="--c:3/5;--ct:7/9;--cd:8/10" aria-label="${esc(S('a11y.nav.footer_dev', 'Developers and community'))}"><a class="t-ui" href="/developers">${esc(S('footer.links.developers', 'Developers'))}</a><a class="t-ui foot__gh" href="${GHURL}" target="_blank" rel="noopener"><span>${esc(S('footer.links.github', 'GitHub'))}</span>${GHMARK}</a><span class="tgbot"></span>${XH ? `<a class="t-ui" href="${xUrl()}" target="_blank" rel="noopener">${esc(S('footer.links.x', 'X'))}</a>` : ''}</nav>
         <div class="stack gap-16" style="--ct:1/9;--cd:10/13">${withToken(ca ? `<span class="t-small">${esc(S('foot.ca_live', 'Contract address'))}</span>` : `<a class="t-small lnk foot__ca" href="/token">${esc(S('foot.ca', 'Contract address: at launch'))}</a>`)}${ca ? `<div class="foot__addr">${addrHtml(ca)}<button class="btn btn--row" type="button" data-btn="row" data-copyca aria-label="${esc(S('a11y.ca.copy', 'Copy the contract address'))}">${ic('copy')}<span data-cl>${esc(S('tiers.ca.copy', 'Copy'))}</span></button></div>` : ''}</div>
       </div>
       <div class="foot__legal stack gap-12"><p class="t-small">${esc(S('footer.facts', ''))} ${esc(S('footer.data', ''))}</p><p class="t-small">${esc(S('footer.independent', ''))}</p><p class="t-small">${esc(S('footer.risk', ''))}</p><p class="t-small c-3">${esc(S('footer.credit', ''))}</p><p class="t-small c-3">${esc(S('footer.copyright', '© 2026 {brand}'))}</p></div></div>`;
@@ -502,6 +504,8 @@
     const long = p && p.long ? p.long : 'hl', short = other(long);
     const fr = (v) => (p && p[v] && p[v].f != null ? +p[v].f : !p ? null : v === 'hl' ? p.f_hl : p.f_lt);
     const legRow = (v, side) => { const f = fr(v), gets = f == null ? null : side === 'long' ? -f : f;
+      // no gap: neither leg is a long or a short yet, and there is nothing to get or pay — the rate only
+      if (p && !gap) return `<div class="tk__leg tk__leg--flat">${vname(v, '24')}<span class="t-num tk__rate">${pct(f)}</span></div>`;
       return `<div class="tk__leg">${tag(side)}${vname(v, '24')}<span class="t-num tk__rate">${pct(f)}</span><span class="t-small tk__you ${gets != null && gets < 0 ? 'c-dn' : ''}">${gets == null ? (p ? '' : '<span class="sk sk--txt" data-skeleton>&nbsp;</span>') : esc(gets >= 0 ? S('app.alerts.detail.receive', 'you get {r}% / h', { r: Math.abs(gets).toFixed(4) }) : S('app.alerts.detail.pay', 'you pay {r}% / h', { r: Math.abs(gets).toFixed(4) }))}</span></div>`; };
     const mode = store.get(TK_M, 'size') === 'margin' ? 'margin' : 'size', lev = pr.leverage;
     const mg = mode === 'margin' ? cents(Math.max(10, +store.get(TK_G, 0) || Math.round(pr.size_usd / lev))) : null;
@@ -510,24 +514,24 @@
     const gated = !gateOpen() && o.tier !== 'whale';
     const perh = gap ? (net / 100) * sz : null;
     host.innerHTML = `<div class="tk" data-ctx="card">
-      <div class="tk__mk">${p ? coin(p, 'card') : '<span class="sk sk--card" data-skeleton></span>'}<span class="stack gap-12">${p ? `<span class="row gap-8"><span class="t-name">${label(p)}</span>${dex(p)}</span><span class="t-small">${esc(CLSN(p.cls))}</span>` : '<span class="sk sk--txt" data-skeleton>&nbsp;</span>'}</span></div>
+      <div class="tk__mk">${p ? coin(p, 'card') : '<span class="sk sk--card" data-skeleton></span>'}<span class="stack gap-12">${p ? `<span class="row gap-8"><span class="t-name">${label(p)}</span>${dex(p)}</span><span class="t-small">${esc(CLSN(p.cls, p.sym))}</span>` : '<span class="sk sk--txt" data-skeleton>&nbsp;</span>'}</span></div>
       <div class="tk__well">
         <div class="seg seg--fill" role="radiogroup" aria-label="${esc(S('calc.title', 'Leverage calculator'))}" style="--n:2"><button type="button" data-btn="seg" role="radio" aria-checked="${mode === 'size'}" data-md="size">${esc(S('calc.by_size', 'By size'))}</button><button type="button" data-btn="seg" role="radio" aria-checked="${mode === 'margin'}" data-md="margin">${esc(S('calc.by_margin', 'By margin'))}</button></div>
         ${mode === 'margin' ? `<div class="grp" data-prox-group><label class="glabel" for="tkMg" data-prox="label">${esc(S('calc.margin', 'Margin per leg'))}</label><span class="field" data-prox="control"><input class="num" id="tkMg" type="text" inputmode="decimal" autocomplete="off" value="${esc(money(mg))}" aria-label="${esc(S('calc.a11y_margin', 'Margin on each leg, in dollars'))}" aria-describedby="tkMgErr"></span><p class="hint hint--err" id="tkMgErr" data-prox="hint" role="alert" hidden></p></div>` : ''}
         <span class="t-small">${esc(mode === 'margin' ? S('calc.position', 'Size of a leg') : S('app.oneclick.size', 'Size per leg'))}</span>
         <span class="t-figxl" data-tk="size">${money(sz)}</span>
       </div>
-      ${mode === 'size' ? `<div class="seg seg--fill" role="radiogroup" aria-label="${esc(S('app.oneclick.size', 'Size per leg'))}" style="--n:${SIZES.length}">${SIZES.map((x) => `<button type="button" data-btn="seg" role="radio" aria-checked="${x === sz}" data-sz="${x}">${kmoney(x)}</button>`).join('')}</div>` : ''}
+      ${mode === 'size' ? `<div class="seg seg--fill tk__sz" role="radiogroup" aria-label="${esc(S('app.oneclick.size', 'Size per leg'))}" style="--n:${SIZES.length}">${SIZES.map((x) => `<button type="button" data-btn="seg" role="radio" aria-checked="${x === sz}" data-sz="${x}">${kmoney(x)}</button>`).join('')}</div>` : ''}
       <div class="tk__legs">${legRow(long, 'long') + legRow(short, 'short')}</div>
       <div class="tk__lev"><div class="tk__levh"><span class="t-ui">${esc(S('calc.leverage', 'Leverage'))}</span>${mx || !p ? `<span class="t-small">${esc(S('calc.max', 'Max leverage: Hyperliquid {hl}× · Lighter {lt}×', { hl: (p && p.hl && p.hl.maxlev) || '—', lt: (p && p.lt && p.lt.maxlev) || '—' }))}</span>` : ''}</div>
         <div class="seg seg--fill" role="radiogroup" aria-label="${esc(S('calc.leverage', 'Leverage'))}" style="--n:${levs.length}">${levs.map((x) => `<button type="button" data-btn="seg" role="radio" aria-checked="${x === lev}" data-lv="${x}"${levOk(x) ? '' : ' disabled'}>${x}×</button>`).join('')}</div></div>
-      <div class="tk__collect"><span class="t-ui">${esc(S('calc.per_h', 'The gap now'))}</span><span class="t-figl ${gap ? gc(perh) : 'c-3'}" data-tk="usd">${gap ? esc(S('calc.per_h_val', '{usd_h} / h', { usd_h: usd(perh) })) : '—'}</span></div>
+      <div class="tk__collect"><span class="t-ui">${esc(p && p.delayed && p.as_of ? S('calc.per_h_asof', 'Gap at {time} UTC', { time: clock(p.as_of).replace(' UTC', '') }) : S('calc.per_h', 'The gap now'))}</span><span class="t-numl ${gap ? gc(perh) : 'c-3'}" data-tk="usd">${gap ? esc(S('calc.per_h_val', '{usd_h} / h', { usd_h: usd(perh) })) : '—'}</span></div>
       ${gap ? '' : `<p class="t-small">${esc(p ? S('calc.no_gap', 'No gap on this market right now.') : S('app.empty.loading', 'Reading Hyperliquid and Lighter…'))}</p>`}
 
       ${gated ? `<div class="tk__gate stack gap-16"><div class="row gap-12">${ic('lock')}<span class="t-ui">${esc(S('app.open.gate', 'One click on both legs needs Whale.'))}</span></div>
           <p class="t-small">${esc(S('app.open.manual', 'Open each leg on its exchange: long on {long_venue}, short on {short_venue}, {size} each.', { long_venue: VN[long], short_venue: VN[short], size: money(sz) }))}</p>
           <div class="row gap-12 tk__manual"><a class="btn btn--secondary" data-btn="secondary" href="${p ? tradeUrl('hl', p) : '#'}" target="_blank" rel="noopener" aria-label="${esc(S('app.alerts.link.hl', 'See it on Hyperliquid'))}">${venue('hl', 1)}<span>${esc(VN.hl)}</span></a><a class="btn btn--secondary" data-btn="secondary" href="${p ? tradeUrl('lt', p) : '#'}" target="_blank" rel="noopener" aria-label="${esc(S('app.alerts.link.lt', 'See it on Lighter'))}">${venue('lt', 1)}<span>${esc(VN.lt)}</span></a></div>
-          <a class="t-ui lnk" href="/token">${esc(S('app.tier.cta', 'See tiers'))}<span class="ar" aria-hidden="true">→</span></a></div>`
+          ${fold ? '' : `<a class="t-ui lnk" href="/token">${esc(S('app.tier.cta', 'See tiers'))}<span class="ar" aria-hidden="true">→</span></a>`}</div>`
         : `<button class="btn btn--primary btn--block" type="button" data-btn="primary" data-tkgo ${p && gap && !o.closed ? '' : 'disabled'}>${esc(S('app2.steps.cta', 'Open both legs'))}</button>
           <div class="tk__note"><span class="t-small">${esc(S('app.trade.fallback', 'If the second leg fails, the first closes right away.'))}</span>${gateOpen() ? hbIn('whale') : ''}</div>`}
 
@@ -560,6 +564,7 @@
       if (gap) { set('usd', S('calc.per_h_val', '{usd_h} / h', { usd_h: usd((net / 100) * s2) })); set('pb', pb != null && isFinite(pb) ? hrs(+pb) : '—'); }
       if (o.onChange) o.onChange({ size_usd: s2, leverage: lev });
     });
+    if (mi) mi.addEventListener('change', () => { const raw = String(mi.value).replace(/[$,\s]/g, ''), n = +raw; if (/^\d+(\.\d+)?$|^\.\d+$/.test(raw) && n >= 10) mi.value = money(cents(n)); });
     $$('[data-sz]', host).forEach((b) => b.addEventListener('click', () => put(+b.dataset.sz, lev)));
     // by margin the margin stays (the last valid one typed) and the size follows it: size = margin × leverage; by size the size stays
     $$('[data-lv]', host).forEach((b) => b.addEventListener('click', () => { const lv2 = +b.dataset.lv;
@@ -573,31 +578,38 @@
 
   // ---- the 24 settled hours chart and the two-exchange stats table (the /app detail and the /pair page share them) ------------------
   const TH = (cols) => `<colgroup>${cols.map((c) => `<col${c.w ? ` class="${c.w}"` : ''}>`).join('')}</colgroup><thead><tr>${cols.map((c) => `<th data-col="${c.k}" data-align="${c.a || 'start'}">${c.t || ''}</th>`).join('')}</tr></thead>`;
+  // an earlier UTC day than `ref` carries its weekday («Thu 19:00 UTC»), as on the /pair alert list
+  const dayOf = (t, ref) => (new Date(t * 1000).toISOString().slice(0, 10) === new Date(ref * 1000).toISOString().slice(0, 10) ? '' : new Date(t * 1000).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' }) + '\u00a0');
+  // the plot has a value scale on its left (the highest and the lowest value drawn, % / h) and one time format on both ends of its axis;
+  // scale and drawing share one framed area (its bottom rule is the chart's baseline) that spans the chart's full width, on the grid
   function chartHtml(hours) {
     const head = `<div class="chart__h"><h3 class="t-h3">${esc(S('pair.chart.title', 'Last 24 settled hours'))}</h3><div class="legend"><span class="lg t-small"><i></i><span>${esc(S('pair.chart.hl', 'Hyperliquid'))}</span></span><span class="lg lg--lt t-small"><i></i><span>${esc(S('pair.chart.lt', 'Lighter'))}</span></span><span class="lg lg--gap t-small"><i></i><span>${esc(S('pair.chart.net', 'Gap in this direction'))}</span></span></div></div>`;
-    if (!hours) return `<div class="chart">${head}<span class="sk" data-skeleton style="height:200px"></span><div class="chart__ax"><span class="t-small">&nbsp;</span></div></div>`;
+    if (!hours) return `<div class="chart">${head}<div class="chart__plot"><span class="sk" data-skeleton style="height:200px"></span><div class="chart__ax"><span class="t-small">&nbsp;</span></div></div></div>`;
     if (!hours.length) return `<div class="chart">${head}<p class="t-small">${esc(S('app.empty.history', ''))}</p></div>`;
     const h = hours.slice(-24), Wd = 640, Hh = 200, n = h.length, bw = Wd / n;
     const vals = h.flatMap((x) => [+x.net || 0, +x.f_hl || 0, +x.f_lt || 0]); let mx = Math.max(...vals, 0), mn = Math.min(...vals, 0); if (mx === mn) mx = mn + 0.001;
-    const pad = (mx - mn) * 0.08; mx += pad; mn -= mn < 0 ? pad : 0;
+    // the scale's two labels sit level with the top and the bottom of the drawing (8 px inset), so nothing is padded beyond them
     const y = (v) => 8 + ((mx - v) / (mx - mn)) * (Hh - 16);
     const bars = h.map((x, i) => { const y0 = y(0), y1 = y(+x.net || 0); return `<rect class="gbar${i === n - 1 ? ' now' : ''}${x.net < 0 ? ' neg' : ''}" x="${(i * bw + bw * 0.2).toFixed(1)}" y="${Math.min(y0, y1).toFixed(1)}" width="${(bw * 0.6).toFixed(1)}" height="${Math.max(1, Math.abs(y1 - y0)).toFixed(1)}"/>`; }).join('');
     const line = (k) => h.map((x, i) => (i ? 'L' : 'M') + (i * bw + bw / 2).toFixed(1) + ' ' + y(+x[k] || 0).toFixed(1)).join(' ');
-    return `<div class="chart">${head}<svg class="chart__svg" data-chart viewBox="0 0 ${Wd} ${Hh}" preserveAspectRatio="none" role="img" aria-label="${esc(S('pair.chart.title', ''))}"><line class="zero" x1="0" x2="${Wd}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" vector-effect="non-scaling-stroke"/>${bars}<path class="lhl" d="${line('f_hl')}" vector-effect="non-scaling-stroke"/><path class="llt" d="${line('f_lt')}" vector-effect="non-scaling-stroke"/></svg>
-      <div class="chart__ax"><span class="t-small">${esc(n > 1 ? S('app2.activity.ago_h', '{n} h ago', { n: Math.max(1, Math.round((+h[n - 1].ts - +h[0].ts) / 3600)) }) : clock(h[0].ts))}</span><span class="t-small">${esc(clock(h[n - 1].ts))}</span></div></div>`;
+    const title = S('pair.chart.title_n', 'Last {n} settled hours', { n });
+    return `<div class="chart">${head}<div class="chart__plot"><div class="chart__area"><span class="chart__y" aria-hidden="true"><span class="t-nums">${esc(pct(mx, 3))}</span><span class="t-nums">${esc(pct(mn, 3))}</span></span><svg class="chart__svg" data-chart viewBox="0 0 ${Wd} ${Hh}" preserveAspectRatio="none" role="img" aria-label="${esc(title + ' · ' + pct(mn, 3) + ' … ' + pct(mx, 3) + ' / h')}"><line class="zero" x1="0" x2="${Wd}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" vector-effect="non-scaling-stroke"/>${bars}<path class="lhl" d="${line('f_hl')}" vector-effect="non-scaling-stroke"/><path class="llt" d="${line('f_lt')}" vector-effect="non-scaling-stroke"/></svg></div>
+      <div class="chart__ax"><span class="t-small">${esc(dayOf(h[0].ts, h[n - 1].ts) + clock(h[0].ts))}</span><span class="t-small">${esc(clock(h[n - 1].ts))}</span></div></div></div>`;
   }
   const bigv = (v) => (v ? big(+v) : '—');
+  const takerv = (v) => (+v ? (+v).toFixed(3).replace(/0+$/, '').replace(/\.$/, '') : '0') + '%';
   const pxv = (v) => (v == null || !+v ? '—' : '$' + (v >= 1000 ? Math.round(v).toLocaleString('en-US') : v >= 1 ? (+v).toFixed(2) : (+v).toPrecision(3)));
   function statsHtml(p) {
     if (!p || !p.hl) return '';
-    const cols = [{ k: 'k', t: '' }, { k: 'h', t: `${venue('hl', 1)}`, a: 'end', w: 'w-rate' }, { k: 'l', t: `${venue('lt', 1)}`, a: 'end', w: 'w-rate' }];
+    const cols = [{ k: 'k', t: '' }, { k: 'h', t: `${venue('hl')}`, a: 'end', w: 'w-rate' }, { k: 'l', t: `${venue('lt')}`, a: 'end', w: 'w-rate' }];
     const r = (lb, a, b) => `<tr><td data-col="k"><span class="t-body">${esc(lb)}</span></td><td data-col="h" class="r"><span class="t-num">${a}</span></td><td data-col="l" class="r"><span class="t-num">${b}</span></td></tr>`;
-    return `<table class="tbl tbl--ink2 statst" data-table>${TH(cols)}<tbody>${r(S('pair.stats.mark', 'Mark price'), pxv(p.hl.px), pxv(p.lt.px))}${r(S('pair.stats.oi', 'Open interest'), bigv(p.hl.oi), bigv(p.lt.oi))}${r(S('pair.stats.vol', '24 h volume'), bigv(p.hl.vol), bigv(p.lt.vol))}${r(S('pair.stats.maxlev', 'Max leverage'), (p.hl.maxlev || '—') + '×', (p.lt.maxlev || '—') + '×')}${r(S('pair.stats.taker', 'Taker fee'), (+p.hl.taker || 0).toFixed(3) + '%', (+p.lt.taker || 0).toFixed(3) + '%')}</tbody></table>`;
+    return `<table class="tbl tbl--ink2 statst" data-table>${TH(cols)}<tbody>${r(S('pair.stats.mark', 'Mark price'), pxv(p.hl.px), pxv(p.lt.px))}${r(S('pair.stats.oi', 'Open interest'), bigv(p.hl.oi), bigv(p.lt.oi))}${r(S('pair.stats.vol', '24 h volume'), bigv(p.hl.vol), bigv(p.lt.vol))}${r(S('pair.stats.maxlev', 'Max leverage'), (p.hl.maxlev || '—') + '×', (p.lt.maxlev || '—') + '×')}${r(S('pair.stats.taker', 'Taker fee'), takerv(p.hl.taker), takerv(p.lt.taker))}</tbody></table>`;
   }
 
   // a FAQ entry: closed answers are not rendered at all (hidden), so nothing of them is laid out under the next question;
-  // a question naming $HYDUO carries the token icon beside it
-  const faqItem = (q, aHtml, open) => `<details${open ? ' open' : ''}><summary class="t-h3">${/\$HYDUO/.test(q) ? `<span class="faq__q">${esc(q)}<span class="faq__tk">${tokenIcon()}</span></span>` : `<span>${esc(q)}</span>`}${ic('plus')}</summary><p class="ans t-body"${open ? '' : ' hidden'}>${aHtml}</p></details>`;
+  // a question naming $HYDUO carries the token icon beside it, glued to the last word by a word joiner (U+2060: no line break before
+  // the icon, so it never starts a line alone; the text stays one node, the icon stays beside it)
+  const faqItem = (q0, aHtml, open, q = String(q0).trim()) => `<details${open ? ' open' : ''}><summary class="t-h3">${/\$HYDUO/.test(q) ? `<span class="faq__q">${esc(q)}\u2060<span class="faq__tk">${tokenIcon()}</span></span>` : `<span>${esc(q)}</span>`}${ic('plus')}</summary><p class="ans t-body"${open ? '' : ' hidden'}>${aHtml}</p></details>`;
   document.addEventListener('toggle', (e) => { const d = e.target; if (d && d.tagName === 'DETAILS') { const a = d.querySelector(':scope > .ans'); if (a) a.hidden = !d.open; } }, true);
   window.PX = { gc, PUB, config, engineStall, partialTxt, delayNote, venueState, vAge, venueDownTxt, venuesLive, pairStaleTxt, startingTxt, reasonTxt, nowS, say, brand, XH, xUrl, XMARK, GHMARK, GHURL, token, tokenP, gateOpen, caOf, caSlot, addrHtml, copyText, openLine, nbh, hbIn, badge, chipFor, tierName, badgeText, RM, esc, $, $$, S, boot, prefetch, fresh, applyStrings, pct, usd, money, kmoney, hrs, mmss, big, ago, dur, clock, REASON, api, poll,
     coin, tokenIcon, withToken, dex, dexOf, venue, vname, built, marks, marksH, legs, tag, label, labelText, pairUrl, tradeUrl, VN, CLSN, MARK, brandLink, dot, IC, ic, NEED, TIER_NAME, roll, rollSet, toFunding, countdown, cdWords, motion, loops, store, levMax, takers, dupSet, bk, steady, steadyTxt, spark, chrome, ticket, ticketPreset, tkLev, other, sideWord, chartHtml, statsHtml, TH, faqItem, ovl, whenBooted };

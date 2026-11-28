@@ -23,8 +23,8 @@
 .hero .badges{flex-direction:column;align-items:flex-start;row-gap:12px}
 .hero .hb{align-items:flex-start}
 /* 1024–1279: the H1 needs eight columns for three lines at 72 px, which left the card four columns (293 px, a broken head and caption);
-   here the hero stacks as on tablets: the copy on eight columns, the card under it on seven, both from the content's left edge */
-@media (min-width:1024px) and (max-width:1279px){.hero__g > .hero__copy{grid-column:1 / 9}.hero__g > .hero__obj{grid-column:1 / 8}}
+   here the hero stacks as on tablets: the copy on eight columns, the card under it on the whole content width (no empty half beside it) */
+@media (min-width:1024px) and (max-width:1279px){.hero__g > .hero__copy{grid-column:1 / 9}.hero__g > .hero__obj{grid-column:1 / -1}}
 
 
 /* the confluence object: Hyperliquid on top, Lighter below, their funding flows INTO your pair in the middle */
@@ -38,7 +38,8 @@
 .duo__flow{display:flex;flex-direction:column;container-type:inline-size}
 .duo__ven{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;min-height:64px;padding:12px 16px;background:var(--ink-1);box-shadow:inset 0 0 0 1px var(--line-1)}
 /* narrow card (phones): the side tag takes its own line under the exchange — it is never dropped */
-@container (max-width:400px){.duo__ven{grid-template-columns:minmax(0,1fr) auto;row-gap:8px;min-height:88px}.duo__ven .tag{grid-column:1 / -1;justify-self:start}}
+@container (max-width:400px){.duo__ven{grid-template-columns:minmax(0,1fr) auto;row-gap:8px;min-height:88px}.duo__ven .tag{grid-column:2;grid-row:1;justify-self:end}
+  .duo__ven > .t-num{grid-column:1 / -1;grid-row:2;justify-self:start}}
 /* narrowest card (1024–1279, four columns): the exchange takes the first line, its rate and side tag share the second */
 @container (max-width:280px){.duo__ven > :first-child{grid-column:1 / -1}.duo__ven .tag{grid-column:auto;justify-self:end}}
 .duo__core{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding-block:16px;text-align:center}
@@ -85,9 +86,13 @@
 .tile__rk{position:relative;z-index:2;justify-self:start;padding:4px 8px;background:var(--ink-0);color:var(--t-2)}
 .tile__who{position:relative;z-index:2;align-self:center;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;min-width:0}
 .tile__who .t-name{color:var(--t-1);overflow-wrap:anywhere}
-.tile__fig{position:relative;z-index:2;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;min-width:0}
-.tile__fig > .t-figl{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
-.tile__sp{flex:1 1 0;min-width:0;max-width:120px;display:flex;justify-content:flex-end}
+.tile__fig{position:relative;z-index:2;display:flex;flex-direction:column;align-items:stretch;gap:12px;min-width:0}
+.tile__fig > .t-figl{min-width:0;overflow-wrap:anywhere}
+.tile__sp{display:flex;min-width:0}
+/* the sparkline sits under the figure across the tile; a tile under 240 px (1024–1100) has no room for it in its square art, so it shows
+   the figure alone (phones never show it) */
+.tile{container:tile / inline-size}
+@container tile (max-width:240px){.tile__sp{display:none}}
 .tile__sp .spark{width:100%;height:32px}
 .tile__meta{flex:1 1 auto;display:flex;flex-direction:column;gap:12px}
 /* the legs close every tile at one line, whether «Same side…» above takes one line or two */
@@ -113,8 +118,15 @@
 /* the class cards in a row are one height (a class with two rows does not leave a hole under its card) */
 .mk{row-gap:var(--g);align-items:stretch}
 .mk__cls{display:flex;flex-direction:column;padding:8px 0;background:var(--ink-1);box-shadow:inset 0 0 0 1px var(--line-1)}
-.mk__rest{margin-top:auto;padding:16px 24px 8px}
+.mk__rest{align-self:flex-start;margin:auto 16px 0}
+/* 1024–1279: three cards would leave a 70–120 px name column («Nasdaq 100», «SK Hynix ADR» on two lines); there the cards stack */
+@media (min-width:1024px) and (max-width:1279px){.g.mk > .mk__cls{grid-column:1 / -1}}
+/* names and figures stay on one line; from 500 px the row is the icon plus its padding (the 44 px touch height is for phones) */
+.mk__cls .mkt .t-name{white-space:nowrap}
+@media (min-width:500px){.mk__cls a.mkt{min-height:0}}
 .mk__err{grid-column:1 / -1}
+#mkCounts:not([hidden]){display:flex;flex-wrap:wrap;column-gap:8px;row-gap:8px}
+@media (max-width:499px){#mkCounts{column-gap:16px}#mkCounts > .mk__dot{display:none}}
 .mk__cls .tbl thead th{background:var(--ink-1)}
 .mk__cls .tbl tbody tr:hover{background:var(--ink-3)}
 
@@ -136,6 +148,9 @@
 .sc.on{opacity:1;transform:none;pointer-events:auto}
 /* the size segment in the demo is a picture of the control, not a control */
 .sc .seg > button{cursor:default}
+/* a narrow scene sets the four sizes two by two (one row of four has no room for a longer figure on a phone) */
+@container (max-width:400px){.sc .seg--fill{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;background:none}
+  .sc .seg--fill > button:not([aria-pressed="true"]){background:var(--ink-3)}}
 .sc__well{display:flex;flex-direction:column;gap:24px;padding:24px;background:var(--ink-3)}
 .sc__pick{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:16px;padding:16px;background:var(--acc-tint);box-shadow:inset 2px 0 0 var(--acc)}
 .sc__pick > .stack{min-width:0}
@@ -168,6 +183,17 @@
 .tcol--whale{background:var(--ink-2);box-shadow:inset 0 0 0 1px var(--line-2)}
 .tcol .tier{align-self:flex-start}
 .tcol__v{display:flex;flex-direction:column;gap:16px}
+/* 768–1023: each tier card reads across (chip and price on the left, the list on the right) instead of a half-empty full-width card */
+@media (min-width:768px) and (max-width:1023px){
+  .tcol{display:grid;grid-template-columns:subgrid;column-gap:var(--g);row-gap:16px;align-content:start}
+  .tcol > .tier{grid-column:1 / 4;grid-row:1;justify-self:start}.tcol > .tcol__v{grid-column:1 / 4;grid-row:2}
+  .tcol > ul{grid-column:4 / -1;grid-row:1 / span 2}.tcol > p{grid-column:4 / -1;grid-row:3}
+}
+/* 1024+: the three cards share their rows (chip · price · list · note), so a price line that wraps in one card moves all three lists */
+@media (min-width:1024px){
+  .tcol{display:grid;grid-row:span 4;grid-template-rows:subgrid;row-gap:24px}
+  .tcol > .tier{justify-self:start;align-self:start}
+}
 .tcol ul{display:flex;flex-direction:column;gap:12px}
 .tcol li{display:flex;align-items:flex-start;gap:12px}
 .tiers__foot{margin-top:32px;row-gap:24px;align-items:start}
@@ -182,11 +208,15 @@
 .dia__ic{flex:none;display:inline-grid;place-items:center;width:48px;height:48px;border-radius:50%;background:var(--ink-3)}
 .dia__mk svg{width:32px;height:32px}
 .dia__w,.dia__v{display:block;justify-self:center;width:2px;height:24px;background:var(--line-2)}
+/* below 1024 the links run on the icons' axis (not the middle of a wide card), and Elysium stands apart: it holds the token and the tier,
+   not a leg of the trade, so no line ties it to Lighter */
+@media (max-width:1023px){.dia__w{justify-self:start;margin-left:48px}.dia__v{background:none}}
 .dia__v{background:repeating-linear-gradient(180deg,var(--line-2) 0 4px,transparent 4px 8px)}
 .dia__ely{display:grid;grid-template-columns:minmax(0,1fr)}
 /* three nodes on one line only from 1440 (at 1024–1439 a four-column node squeezed its words into three lines and the titles left one
    axis); below that the scheme is the tablet stack */
-@media (min-width:1440px){
+@media (min-width:1024px) and (max-width:1439px){.dia__n{flex-direction:column}}
+@media (min-width:1024px){
   .dia__row{grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--g);align-items:stretch}
   .dia__row > .dia__n:nth-of-type(1){grid-column:1 / 5}.dia__row > .dia__n:nth-of-type(2){grid-column:5 / 9}.dia__row > .dia__n:nth-of-type(3){grid-column:9 / 13}
   .dia__row > .dia__w{display:none}
@@ -195,12 +225,16 @@
   .dia__ely > .dia__v{grid-column:5 / 9}.dia__ely > .dia__n{grid-column:5 / 9}
 }
 /* the links between the three nodes on one line: a hairline across each gutter, drawn by the gutter itself (a real element) */
-@media (min-width:1440px){.dia__row{background:linear-gradient(var(--line-2),var(--line-2)) center / 100% 2px no-repeat}}
+@media (min-width:1024px){.dia__row{background:linear-gradient(var(--line-2),var(--line-2)) center / 100% 2px no-repeat}}
 .cells{row-gap:var(--g);margin-top:48px}
 .cell{grid-column:1 / -1;display:flex;flex-direction:column;gap:16px;padding:24px;background:var(--ink-1);box-shadow:inset 0 0 0 1px var(--line-1)}
 @media (min-width:768px) and (max-width:1023px){.cell{grid-column:span 4}.cell:last-child{grid-column:1 / -1}}
 @media (min-width:1024px){.cell{grid-column:span 4}}
-.cell__ic{display:inline-grid;place-items:center;align-self:flex-start;width:40px;height:40px;border-radius:50%;background:var(--ink-3);color:var(--t-1)}
+.cell__ic{display:inline-grid;place-items:center;align-self:flex-start;width:40px;height:40px;border-radius:50%;background:var(--acc-tint);color:var(--acc)}
+.cell__ic > svg{width:24px;height:24px}
+.cell .t-h3{text-wrap:balance}
+/* from 768 the cells in a row share their rows (icon · title · text), so a two-line title does not push one text lower */
+@media (min-width:768px){.cell{display:grid;grid-row:span 3;grid-template-rows:subgrid;row-gap:16px}}
 .cell__ic > .coin{box-shadow:none}
 @media (min-width:1440px){.cell__ic{width:48px;height:48px}}
 
@@ -216,6 +250,13 @@
 /* ---------- 9 · final ---------- */
 .final__g{row-gap:48px;align-items:end}
 .w-fig{width:136px}
+/* the final heading: a mark that starts a line sits on the text's left edge */
+#fnH .nw > .vm{margin-left:0}
+/* links with an arrow: one underline under the words, none under the arrow (two underlines with a gap read as two links) */
+.lnk:has(> .ar){text-decoration:none}
+.lnk:has(> .ar) > :not(.ar){text-decoration:underline;text-decoration-color:var(--line-2);text-decoration-thickness:1px;text-underline-offset:6px}
+.lnk:has(> .ar):hover > :not(.ar){text-decoration-color:var(--t-1)}
+#faqList summary{text-wrap:balance}
 .nw{white-space:nowrap}
 
 @media (prefers-reduced-motion:reduce){

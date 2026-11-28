@@ -1,6 +1,13 @@
 /* Hyduo — the system (design/directions/ab-premium/tokens.json). Every page loads this file.
    Spacing only 0 4 8 12 16 24 32 48 64 96 128 · text only through the 16 .t-* roles · no blur · motion = transform/opacity. */
 
+/* ---------- faces: Mona Sans instanced to wdth 100 · wght 400–500 and Red Hat Mono to wght 400–500 (the only values the roles use;
+   98 + 22 KB -> 33 + 15 KB); Source Serif 4 keeps its opsz axis. (The server stamps ?v= on these urls -> immutable). fonts.js starts the three loads in <head> and holds the first paint
+   (html.fh) until they are in, so swap only ever shows on a slow network after its hold, or without JS. */
+@font-face{font-family:'Source Serif 4';src:url(/fonts/source-serif-4-var.woff2) format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Mona Sans';src:url(/fonts/mona-sans-var.woff2) format('woff2');font-weight:400 500;font-style:normal;font-display:swap}
+@font-face{font-family:'Red Hat Mono';src:url(/fonts/red-hat-mono-var.woff2) format('woff2');font-weight:400 500;font-style:normal;font-display:swap}
+html.fh{visibility:hidden}
 
 :root{
   --serif:'Source Serif 4',Georgia,serif;--sans:'Mona Sans',system-ui,sans-serif;--mono:'Red Hat Mono',ui-monospace,monospace;
@@ -17,13 +24,13 @@
   --sec:64px;--sec-head:32px;--blk:24px;--pad:16px;
   /* type sizes (375) */
   --fs-display:44px;--fs-h1:36px;--fs-h2:32px;--fs-figxl:48px;--fs-figl:28px;--fs-brand:24px;--fs-h3:20px;--fs-lead:18px;
-  --fs-body:16px;--fs-name:17px;--fs-ui:16px;--fs-small:14px;--fs-label:13px;--fs-num:16px;--fs-nums:14px;--fs-numl:20px;
+  --fs-body:16px;--fs-name:17px;--fs-ui:16px;--fs-small:14px;--fs-label:14px;--fs-num:16px;--fs-nums:14px;--fs-numl:20px;
   /* controls + icons (375) */
   --h-row:48px;--h-seg:48px;--ico-row:32px;--ico-card:40px;--ico-hero:48px;
   --bar:64px;
   color-scheme:dark;
 }
-@media (min-width:768px){:root{--cols:8;--m:32px;--g:24px;--sec:96px;--sec-head:48px;--blk:32px;--pad:24px;
+@media (min-width:768px){:root{--fs-label:13px;--cols:8;--m:32px;--g:24px;--sec:96px;--sec-head:48px;--blk:32px;--pad:24px;
   --fs-display:64px;--fs-h1:48px;--fs-h2:40px;--fs-figxl:56px;--fs-figl:32px;--fs-lead:20px;--fs-body:17px;
   --h-row:40px;--h-seg:40px;--ico-hero:56px;--bar:80px}}
 @media (min-width:1024px){:root{--cols:12;--m:48px;--g:24px;
@@ -63,7 +70,7 @@ details > summary::-webkit-details-marker{display:none}
 :focus{outline:none}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 ::selection{background:var(--acc-tint);color:var(--t-1)}
-.sr{position:absolute!important;width:1px;height:1px;margin:0;padding:0;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
+.sr{position:absolute!important;width:1px;height:1px;margin:0;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
 .skip{position:absolute;left:16px;top:-64px;z-index:100;padding:12px 16px;background:var(--t-1);color:var(--ink-0)}
 .skip:focus{top:16px}
 
@@ -84,7 +91,7 @@ details > summary::-webkit-details-marker{display:none}
 .t-num{font-family:var(--mono);font-weight:400;font-size:var(--fs-num);line-height:1.4;letter-spacing:0;font-variant-numeric:tabular-nums}
 .t-nums{font-family:var(--mono);font-weight:400;font-size:var(--fs-nums);line-height:1.4;letter-spacing:0;font-variant-numeric:tabular-nums;color:var(--t-2)}
 .t-numl{font-family:var(--mono);font-weight:400;font-size:var(--fs-numl);line-height:1.3;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
-.t-display,.t-h1,.t-h2{text-wrap:balance}
+.t-display,.t-h1,.t-h2,.t-h3{text-wrap:balance}
 .t-lead,.t-body,.t-small{text-wrap:pretty}
 .c-acc{color:var(--acc)}.c-up{color:var(--up)}.c-dn{color:var(--dn)}.c-1{color:var(--t-1)}.c-2{color:var(--t-2)}.c-3{color:var(--t-3)}.c-warn{color:var(--warn)}
 .nw{white-space:nowrap}
@@ -124,6 +131,8 @@ body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:90;opa
 .btn--row{height:var(--h-row);padding:8px 16px;box-shadow:inset 0 0 0 1px var(--line-2);color:var(--t-1)}
 @media (max-width:767px){.btn--row{padding:12px 16px}}
 .btn--row:hover{box-shadow:inset 0 0 0 1px var(--t-2)}
+/* Copy -> Copied never widens its button (developers r3 §4: +14 px); the footer CA copy too */
+.btn--row[data-copy],.btn--row[data-copyca]{min-width:128px;justify-content:center}
 .btn--icon{width:48px;height:48px;padding:12px;box-shadow:inset 0 0 0 1px var(--line-2);color:var(--t-1)}
 .btn--bare{height:48px;min-width:48px;padding:12px 8px;color:var(--t-2)}
 .btn--bare:hover{color:var(--t-1)}
@@ -205,6 +214,7 @@ a.tier:hover{box-shadow:inset 0 0 0 1px var(--t-1)}
 .grp > .glabel{font-family:var(--sans);font-weight:500;font-size:var(--fs-ui);line-height:1.5;color:var(--t-1)}
 .hint{font-family:var(--sans);font-weight:400;font-size:var(--fs-small);line-height:1.45;color:var(--t-2)}
 .hint--err{color:var(--dn)}
+.hint{text-wrap:pretty}
 .switch{flex:none;display:inline-grid;place-items:center;width:48px;height:44px}
 .switch > span{position:relative;width:44px;height:24px;border-radius:12px;background:var(--ink-3);box-shadow:inset 0 0 0 1px var(--line-2)}
 .switch > span > i{position:absolute;left:4px;top:4px;width:16px;height:16px;border-radius:50%;background:var(--t-2);transition:transform .28s var(--ease)}
@@ -285,6 +295,8 @@ dialog.dlg[open] > .dlg__p{animation:dlgin .28s var(--ease)}
 .dlg__h{display:flex;align-items:center;gap:12px;padding:24px 24px 0}
 .dlg__h > h2{flex:0 1 auto;min-width:0}
 .dlg__h > [data-x]{margin-left:auto}
+/* the close button stays in reach on a long sheet (r4 S3): the head sticks to the panel's top on its own ink, the frame redrawn on it */
+.dlg__h{position:sticky;top:0;z-index:2;background:var(--ink-2);box-shadow:inset 1px 1px 0 var(--line-2),inset -1px 0 0 var(--line-2)}
 .dlg__b{display:flex;flex-direction:column;gap:24px;padding:24px}
 @media (max-width:767px){dialog.dlg{padding:32px 0 0}.dlg .dbody{padding:0}dialog.dlg[open]{align-items:flex-end}.dlg__p{width:100%;max-height:88%}.dlg__h{padding:16px 16px 0}.dlg__b{padding:16px}}
 
@@ -382,7 +394,12 @@ dialog.dlg[open] > .dlg__p{animation:dlgin .28s var(--ease)}
 .frieze::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(180deg,rgba(0,0,0,.36) 0 1px,rgba(0,0,0,0) 1px 3px),linear-gradient(180deg,var(--ink-0) 0%,rgba(6,6,7,.3) 55%,rgba(6,6,7,.72) 100%)}
 .foot__cols{row-gap:48px;padding-block:64px}
 .foot__links{display:flex;flex-direction:column}
-.foot__links a,.foot__links .tgbot:not(:empty){display:flex;align-items:center;min-height:44px;color:var(--t-2)}
+.foot__links a,.foot__links .tgbot:not(:empty){display:flex;align-items:center;min-height:48px;color:var(--t-2)}
+/* the footer's top row on one axis: every column's first line is a 48 px row centred like the brand (404 r3 P2) */
+.foot__cols > .stack > :first-child{min-height:48px;align-items:center}
+.foot__cols .stack > .row > span:last-child{text-wrap:balance}
+/* a touch tablet keeps a 44 px+ target on the CA copy (the row button is 40 from 768) */
+@media (pointer:coarse){.foot__addr .btn--row{height:48px}}
 .foot__links a:hover{color:var(--t-1)}
 .foot__gh{gap:8px}
 .foot__legal{padding-block:32px 48px;box-shadow:inset 0 1px 0 var(--line-1)}
@@ -412,6 +429,10 @@ dialog.dlg[open] > .dlg__p{animation:dlgin .28s var(--ease)}
 .switch{height:48px}
 .msheet__a{position:relative;box-shadow:none}
 .msheet__a::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--line-1)}
+/* the current page in the menu sheet: brighter like the desktop nav, plus an accent dot (not colour alone) — roadmap r3 P2.12 */
+.msheet__a{color:var(--t-2)}
+.msheet__a:hover,.msheet__a[aria-current="page"]{color:var(--t-1)}
+.msheet__a[aria-current="page"]::before{content:"";position:absolute;right:0;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:var(--acc)}
 .field input.num{height:44px}
 .seg > button{white-space:nowrap}
 .mkt .t-name{overflow-wrap:anywhere;min-width:0}
@@ -431,15 +452,25 @@ dialog.dlg[open] > .dlg__p{animation:dlgin .28s var(--ease)}
 .seg--fill{display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr))}
 .seg--fill > button{min-width:0;padding-inline:8px;text-align:center}
 .tk__legs{display:flex;flex-direction:column}
-.tk__leg{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"tag ven rate" ". you you";align-items:center;column-gap:12px;row-gap:8px;padding-block:16px;box-shadow:inset 0 -1px 0 var(--line-1)}
+.tk__leg{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"ven rate" "tag you";align-items:center;column-gap:12px;row-gap:8px;padding-block:16px;box-shadow:inset 0 -1px 0 var(--line-1)}
 .tk__leg:first-child{box-shadow:inset 0 1px 0 var(--line-1),inset 0 -1px 0 var(--line-1)}
 .tk__leg > .tag{grid-area:tag}.tk__leg > .row{grid-area:ven;min-width:0}.tk__rate{grid-area:rate;text-align:right}.tk__you{grid-area:you;text-align:right}
-@container (max-width:360px){.tk__leg{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"ven rate" "tag you"}.tk__leg > .tag{justify-self:start}}
+.tk__leg > .tag{justify-self:start}
+/* no gap: a leg is its exchange and its rate only (no side tag, no you get / pay line) */
+.tk__leg.tk__leg--flat{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"ven rate"}
+/* the size chips: four in a row while each has room for a long figure («$999.99k» + its 8 px sides); in a narrower ticket two by two
+   as separate chips on the 16 px button clearance (8-button) */
+@container (max-width:383px){.tk__sz.seg--fill{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:0;background:none}
+  .tk__sz.seg--fill > button:not([aria-checked="true"]){background:var(--ink-3)}}
 .tk__lev{display:flex;flex-direction:column;gap:16px}
 .tk__levh{display:flex;flex-direction:column;gap:8px}
 .tk__collect{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;column-gap:16px;row-gap:8px}
 .tk__kv > dd{overflow-wrap:anywhere}
 .tk__gate{padding:16px;background:var(--ink-1);box-shadow:inset 2px 0 0 var(--acc)}
+/* the gate line breaks evenly (no «$HYDUO.» alone on the last line — r4 S1); in a narrow ticket the two venue buttons stack, each the
+   full width (side by side they need 107 px each and get 104 in the 304 px rail — r4 B1) */
+.tk__gate .row > .t-ui{text-wrap:balance}
+@container (max-width:383px){.tk .tk__manual{grid-template-columns:minmax(0,1fr)}}
 .tk__manual,.tk__note{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 /* the Whale gate: «See it on Hyperliquid», «See it on Lighter» and «See tiers» are one width (the panel's), stacked */
 .tk__manual{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
@@ -472,7 +503,17 @@ dialog.dlg[open] > .dlg__p{animation:dlgin .28s var(--ease)}
 .chart__svg .llt{fill:none;stroke:var(--t-2);stroke-width:1.5;stroke-dasharray:4 4}
 .chart__svg .zero{stroke:var(--line-2);stroke-width:1}
 .chart__ax{display:flex;justify-content:space-between;gap:16px}
+/* plot: [value scale | drawing] in one area that spans the chart (its bottom rule = the baseline), the time axis under the drawing only.
+   The scale's top / bottom labels are level with the drawing's 8 px inset, right-aligned; the columns are shared through subgrid */
+.chart__plot{display:grid;grid-template-columns:minmax(64px,max-content) minmax(0,1fr);column-gap:12px;row-gap:16px}
+.chart__area{grid-column:1/-1;display:grid;grid-template-columns:subgrid;box-shadow:inset 0 -1px 0 var(--line-1)}
+.chart__y{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;white-space:nowrap}
+.chart__plot > .chart__ax{grid-column:2}
+.chart__plot > .sk{grid-column:1/-1}
 .legend{display:flex;flex-wrap:wrap;column-gap:24px;row-gap:8px}
+/* a narrow chart lists its legend one item per line (three items never leave one alone on a second line — r4 S6) */
+.chart{container-type:inline-size}
+@container (max-width:479px){.legend{flex-direction:column}}
 .lg{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
 .lg > i{display:inline-block;width:16px;height:2px;background:var(--t-1)}
 .lg--lt > i{background:repeating-linear-gradient(90deg,var(--t-2) 0 4px,transparent 4px 8px)}
@@ -535,6 +576,8 @@ a:hover > .ar--back{transform:translateX(-4px)}
 .ck__it > .stack{container-type:inline-size}
 @container (max-width:260px){.ck__it .legs__t{display:none}}
 .ck__it .row{flex-wrap:nowrap}
+/* a long market name: its Long / Short tags move under it instead of out of the result (R29, 375, «XYZ100:NVDA») */
+.ck__it .row:has(> .legs){flex-wrap:wrap;row-gap:8px}
 .boardp__h{margin-bottom:4px}
 .phd__tags{min-height:28px}
 /* visually hidden words stay inside their own box (never widen the page) */
@@ -543,4 +586,7 @@ a:hover > .ar--back{transform:translateX(-4px)}
 /* a column head's hidden hint (the sort note) must not widen its table: it wraps word by word from the head's left edge */
 .tbl th .sr{white-space:normal;left:0;top:0}
 .pager > .t-small{min-width:176px;text-align:center}
+/* under 360 (320 = reflow at 400 %) the 176 px label does not fit beside its two 48 px buttons: it takes the room that is left and wraps
+   (WCAG 1.4.10); 360 and up keep the fixed label, so paging never moves the buttons */
+@media (max-width:359px){.pager{max-width:100%;gap:8px}.pager > .t-small{min-width:0;flex:1 1 auto}}
 .sw{font-family:var(--sans);font-weight:400;font-size:var(--fs-small);line-height:1.45;letter-spacing:0}

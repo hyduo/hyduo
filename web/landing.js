@@ -47,7 +47,7 @@
   // sources and trust: the data comes from Hyperliquid and Lighter (your own accounts, one leg each), Hyduo reads both and sends one
   // click; Elysium holds only the token and your tier. Then three cells: funds, keys, fees — one icon system (40 px discs)
   function trust() {
-    const node = (icon, t, sub, cls = '', tk) => `<div class="dia__n${cls}"><span class="dia__ic">${icon}</span><span class="stack gap-12"><span class="t-name">${esc(S(t, ''))}</span>${tk ? `<span class="row gap-8">${PX.tokenIcon('card')}<span class="t-small">${esc(S(sub, ''))}</span></span>` : `<span class="t-small">${esc(S(sub, ''))}</span>`}</span></div>`;
+    const node = (icon, t, sub, cls = '', tk) => `<div class="dia__n${cls}"><span class="dia__ic">${icon}</span><span class="stack gap-12"><span class="t-name">${esc(S(t, ''))}</span>${tk ? `<span class="row gap-8"><span class="t-small">${esc(S(sub, ''))}</span>${PX.tokenIcon('card')}</span>` : `<span class="t-small">${esc(S(sub, ''))}</span>`}</span></div>`;
     const mark = `<span class="dia__mk">${PX.MARK}</span>`;
     $('#dia').innerHTML = `<div class="dia__row">${node(venue('hl', 1, '24'), 'landing4.diagram.hl', 'landing4.diagram.hl_sub')}<span class="dia__w" aria-hidden="true"></span>${node(mark, 'landing4.diagram.center', 'landing4.diagram.center_sub', ' dia__n--c')}<span class="dia__w" aria-hidden="true"></span>${node(venue('lt', 1, '24'), 'landing4.diagram.lt', 'landing4.diagram.lt_sub')}</div>
       <div class="dia__ely"><span class="dia__v" aria-hidden="true"></span>${node('<img class="netmark" src="/img/elysium.svg" alt="" width="24" height="24">', 'landing4.diagram.ely', 'landing4.diagram.ely_sub', ' dia__n--e', true)}</div>`;
@@ -91,6 +91,7 @@
     const core = $('#duoC'); delete core.dataset.key; put(core, `<span class="t-body">${esc(warm ? PX.startingTxt() : S('state.error.feed', "Live gaps aren't loading right now."))}</span>`);
     put($('#duoF'), `<span class="t-small">${retry}</span>`);
     put($('#rail'), `<div class="banner gaps__err"><span class="t-body">${esc(warm ? PX.startingTxt() : S('state.error.feed', "Live gaps aren't loading right now."))} ${retry}</span></div>`);
+    $('#mkCounts').hidden = true; delete $('#mkClasses').dataset.sig;
     put($('#mkClasses'), `<div class="banner mk__err"><span class="t-body">${esc(warm ? PX.startingTxt() : S('state.error.pairs', "Markets aren't loading right now."))} ${retry}</span></div>`);
     const el = $('#nFresh'); if (el.textContent !== msg) el.textContent = msg;
     $('#nDot').classList.add('dot--warn'); $('#nDot').classList.remove('pulse');
@@ -151,7 +152,7 @@
     const t = !live ? S('landing.proof.stale', '{pairs} markets on both exchanges · last read {time} UTC · retrying', { pairs, time: PX.clock(ST_AT - base).replace(' UTC', '') })
       : late ? S('landing.proof.fresh', '{pairs} markets on both exchanges · Free view runs 5 to 30 min late', { pairs })
       : S('landing.proof.fresh_live', '{pairs} markets on both exchanges · read {age_s} s ago', { pairs, age_s: age });
-    const el = $('#nFresh'); if (el.textContent !== t) el.textContent = t;
+    const el = $('#nFresh'), tt = nb(t); if (el.textContent !== tt) el.textContent = tt;
     // green pulse only over real-time numbers; a grey dot over the Free view, a warn ring while the exchanges are not read
     const d = $('#nDot'); d.classList.toggle('dot--warn', !live); d.classList.toggle('dot--off', live && late); d.classList.toggle('pulse', live && !late);
   }
@@ -173,17 +174,46 @@
   }
 
   // stocks, commodities, indices & FX: the widest gaps per class (crypto is the tiles above), only rows that pay above $0.00 / h
+  // the panels show one number of rows each (the fewest any class has, up to 4; a class with a single row is left to All markets), so the
+  // cards stand at one height with no hole under a short one; each card ends with the way to the rest
   function markets() {
     const c = (ST.counts && ST.counts.by_cls) || {};
-    $('#mkCounts').textContent = S(c.fx ? 'landing2.markets.counts_fx' : 'landing2.markets.counts', '', { stocks: c.stock || 0, commodities: c.commodity || 0, fx: c.fx || 0 });
+    $('#mkCounts').hidden = false;
+    // «81 stocks · 8 commodities · 5 indices & FX»: each count is one unbreakable part; a narrow screen wraps between parts (the «·» is
+    // then dropped for the gap, so no line starts or ends with it)
+    const cnt = S(c.fx ? 'landing2.markets.counts_fx' : 'landing2.markets.counts', '', { stocks: c.stock || 0, commodities: c.commodity || 0, fx: c.fx || 0 });
+    put($('#mkCounts'), cnt.split(/\s*·\s*/).map((x, i) => `${i ? '<span class="mk__dot" aria-hidden="true">·</span>' : ''}<span class="nw">${esc(x.replace(/\s+/g, '\u00a0'))}</span>`).join(''));
     const CL = [['stock', 'pairs.filter.stocks', 'Stocks'], ['commodity', 'pairs.filter.commodities', 'Commodities'], ['fx', 'pairs.filter.fx', 'Indices & FX']];
     const shown = new Set([liquid()[0], ...tilesOf(), sceneOf()].filter(Boolean).map((p) => p.sym));
     const L = liquid().filter((p) => !shown.has(p.sym));
-    const panels = CL.map(([k, id, fb]) => [k, id, fb, L.filter((p) => p.cls === k).slice(0, 4)]).filter((x) => x[3].length);
-    const span = panels.length ? 12 / panels.length : 12;
-    put($('#mkClasses'), panels.map(([k, id, fb, ps], i) => `<div class="mk__cls" style="--ct:1/-1;--cd:${1 + i * span}/${1 + (i + 1) * span}"><table class="tbl" data-table aria-label="${esc(S(id, fb))}"><colgroup><col><col class="w-fig"></colgroup><thead><tr><th data-col="m" data-align="start">${esc(S(id, fb))}</th><th data-col="g" data-align="end">${esc(S('app.alerts.col.net', 'Gap / h'))}</th></tr></thead>
-        <tbody>${ps.map((p) => `<tr class="is-link" data-href="${pairUrl(p.key)}"><td data-col="m"><a class="mkt" href="${pairUrl(p.key)}">${coin(p)}<span class="t-name">${label(p)}</span></a></td><td data-col="g" class="r"><span class="t-num ${PX.gc(perH(p.net))}">${esc(S('landing4.cases.best.value', '{usd_h} / h', { usd_h: usd(perH(p.net)) }))}</span></td></tr>`).join('')}</tbody></table>${ps.length < 4 && S('landing2.markets.rest', '') ? `<p class="t-small c-2 mk__rest">${esc(S('landing2.markets.rest', ''))}</p>` : ''}</div>`).join(''));
+    let panels = CL.map(([k, id, fb]) => [k, id, fb, L.filter((p) => p.cls === k)]).filter((x) => x[3].length >= 2);
+    const n = Math.min(4, ...panels.map((x) => x[3].length));
+    panels = panels.map(([k, id, fb, ps]) => [k, id, fb, ps.slice(0, n)]);
+    const span = panels.length ? 12 / panels.length : 12, rest = S('landing2.markets.rest', '');
+    const row = (p) => `<tr class="is-link" data-key="${esc(p.key)}" data-href="${pairUrl(p.key)}"><td data-col="m"><a class="mkt" href="${pairUrl(p.key)}">${coin(p)}<span class="t-name">${label(p)}</span></a></td><td data-col="g" class="r"><span class="t-num ${PX.gc(perH(p.net))}">${esc(S('landing4.cases.best.value', '{usd_h} / h', { usd_h: usd(perH(p.net)) }))}</span></td></tr>`;
+    // the frame (cards, heads, row count) is rebuilt only when it changes; on a refresh the rows keep their elements and only the cells
+    // whose text changed are rewritten (hover, focus and selection survive the 30 s poll)
+    const box = $('#mkClasses'), sig = panels.map((x) => x[0] + ':' + x[3].length).join('|') + '|' + rest + '|' + n;
+    if (box.dataset.sig !== sig) {
+      put(box, panels.map(([k, id, fb, ps], i) => `<div class="mk__cls" style="--ct:1/-1;--cd:${1 + i * span}/${1 + (i + 1) * span}"><table class="tbl" data-table aria-label="${esc(S(id, fb))}"><colgroup><col><col class="w-fig"></colgroup><thead><tr><th data-col="m" data-align="start">${esc(S(id, fb))}</th><th data-col="g" data-align="end">${esc(S('app.alerts.col.net', 'Gap / h'))}</th></tr></thead>
+        <tbody data-k="${k}">${ps.map(row).join('')}</tbody></table>${rest && (c[k] || 0) > ps.length ? `<a class="t-small lnk mk__rest" href="/app/pairs">${esc(rest)}</a>` : ''}</div>`).join(''));
+      box.dataset.sig = sig;
+    }
+    panels.forEach(([k, , , ps]) => putRows(box.querySelector(`tbody[data-k="${k}"]`), ps.map(row).join(''), 'key'));
   }
+  const putRows = (el, html, key) => {
+    if (!el || el.dataset.h === html) return;
+    const t = document.createElement('tbody'); t.innerHTML = html;
+    const a = [...el.children], b = [...t.children];
+    const same = a.length && a.length === b.length && a.every((r, i) => r.dataset[key] != null && r.dataset[key] === b[i].dataset[key] && r.children.length === b[i].children.length);
+    if (!same) { el.innerHTML = html; el.dataset.h = html; return; }
+    a.forEach((r, i) => { const m = b[i];
+      for (const at of m.attributes) if (r.getAttribute(at.name) !== at.value) r.setAttribute(at.name, at.value);
+      [...r.children].forEach((x, j) => { const y = m.children[j]; if (x.innerHTML !== y.innerHTML) x.innerHTML = y.innerHTML; }); });
+    el.dataset.h = html;
+  };
+  // a number never ends a line apart from its word («5 / to 30 min late»)
+  const nb = (t) => String(t).replace(/(\d)\s+(?=\S)/g, '$1\u00a0').replace(/\s(to)\s(?=\d)/g, '\u00a0$1\u00a0');
   document.addEventListener('click', (e) => { const r = e.target.closest('tr[data-href]'); if (r && !e.target.closest('a')) location.href = r.dataset.href; });
 
   // ---- how it works: four steps, one scene state per step (switches when a step crosses the viewport's middle). The four states share
