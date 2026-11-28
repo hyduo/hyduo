@@ -3,25 +3,34 @@
 @media (max-width:767px){.dvp{gap:64px}}
 .dv{row-gap:24px;align-items:start}
 
-/* endpoints: method chip + path on one line, what it gives under it; hairlines between */
+/* code role (tokens «code», gate lock fe7499bb): the one hook for every code block, endpoint path and field name on this page.
+   Red Hat Mono 400 14/1.5 at every width; words in mono outside pre / code / .code still fail gate rule 9. */
+.dvp :is(pre,code,.code){font:400 14px/1.5 var(--mono);letter-spacing:0;font-variant-ligatures:none}
+
+/* endpoints: method chip + path on one line, what it gives under it; hairlines between. Paths without a parameter open the live JSON. */
 .ep{display:flex;flex-direction:column}
 .ep__i{display:flex;flex-direction:column;gap:8px;padding-block:24px;box-shadow:inset 0 1px 0 var(--line-1)}
 .ep__i:last-child{box-shadow:inset 0 1px 0 var(--line-1),inset 0 -1px 0 var(--line-1)}
 .ep__i[hidden]{display:none}
 .ep__h{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 .ep__m{padding:4px 8px;box-shadow:inset 0 0 0 1px var(--line-2);color:var(--up)}
-.ep__h code{overflow-wrap:anywhere}
+.ep__p{display:inline-flex;align-items:center;min-height:44px;min-width:0}
+.ep__p code{overflow-wrap:anywhere}
 
-/* code blocks: caption + Copy over a dark well; long lines scroll inside the well only, the page keeps its vertical scroll */
+/* code blocks: caption + Copy over a dark well; long lines scroll inside the well only, the page keeps its vertical scroll.
+   While a block has more to the right, its right edge fades out (developers.js sets data-more) — the hint that it scrolls. */
 .cb{display:flex;flex-direction:column;gap:16px;min-width:0}
 .cb__h{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .cb__h > .t-small{flex:1;min-width:0}
-.cb__pre{margin:0;padding:24px;background:var(--ink-2);box-shadow:inset 0 0 0 1px var(--line-1);color:var(--t-1);
+.cb__h .btn[data-copy]{min-width:128px;justify-content:center}
+.cb__w{background:var(--ink-2);box-shadow:inset 0 0 0 1px var(--line-1);min-width:0;max-width:100%}
+.cb__pre{margin:0;padding:24px;color:var(--t-1);
   white-space:pre;tab-size:2;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;overscroll-behavior-y:auto;
-  -webkit-overflow-scrolling:touch;font-variant-numeric:tabular-nums;max-width:100%}
-.cb__pre.t-small{color:var(--t-1)}
-.cb__pre code{font:inherit;color:inherit}
+  -webkit-overflow-scrolling:touch;max-width:100%}
+.cb__pre code{color:inherit}
 .cb__pre--wrap{white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:hidden}
+.cb__pre[data-more]{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent)}
+.cb__pre[data-more]:focus-visible{-webkit-mask-image:none;mask-image:none}
 @media (max-width:767px){.cb__pre{padding:16px}}
 
 /* before you build: four lines with hairlines */
@@ -30,14 +39,23 @@
 .ln__i:last-child{box-shadow:inset 0 1px 0 var(--line-1),inset 0 -1px 0 var(--line-1)}
 .ln__i[hidden]{display:none}
 
-/* fields: name over its meaning, hairlines between */
+/* fields: three groups (a pair, an alert, a settled hour), each a <dl>. Phone: name over its meaning. From 768 a two-column definition
+   grid: the mono name in a fixed 240 px column (the longest name, «key, sym, cls, long, short», is 218 px and never wraps), the meaning
+   in the rest on the same baseline, at most 32em (≤ 75 characters a line). Rows keep the full body width, so the hairlines end on the
+   column line; every row is at least 56 tall, the one with ticker marks included. */
+.fdgs{gap:64px}
+.fdg{display:flex;flex-direction:column;gap:24px}
+.fdg[hidden]{display:none}
 .fd{display:flex;flex-direction:column}
-.fd__i{display:flex;flex-direction:column;gap:12px;padding-block:24px;box-shadow:inset 0 1px 0 var(--line-1)}
+.fd__i{display:flex;flex-direction:column;gap:8px;padding-block:12px;min-height:56px;box-shadow:inset 0 1px 0 var(--line-1)}
 .fd__i:last-child{box-shadow:inset 0 1px 0 var(--line-1),inset 0 -1px 0 var(--line-1)}
 .fd__i[hidden]{display:none}
+.fd__n{min-width:0;white-space:nowrap}
 .fd dd{max-width:30em}
-.fd__n{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
-.fd__mk{display:inline-flex;align-items:center;gap:8px}
-.fd__mk:empty{display:none}
+@media (min-width:768px){
+  .fd__i{display:grid;grid-template-columns:240px minmax(0,1fr);column-gap:24px;align-items:baseline}
+  .fd dd{max-width:32em}
+}
+.fd__tk{display:inline-flex;align-items:center;gap:8px;vertical-align:middle;white-space:nowrap}
 
 .dv__gh{gap:8px;align-self:flex-start}
