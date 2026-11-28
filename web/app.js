@@ -14,6 +14,9 @@
   let ST = null, AL = null, alertsSrc = 'public', wantSrc = 'me', topId = null;
   let ME = null, PRESETS = null, POS = null, TGS = null, sel = null, ED = null;
   let POS_ERR = null, POS_AT = 0, AL_AT = 0, skT = null, meTry = 0;
+  // the venues missing from the last positions answer (['lt'], ['hl'], ['?'] = the whole read failed), null = a complete answer.
+  // While it is set no row is called «Not hedged» and no one-leg close is offered: a missing leg may just be a venue that didn't answer.
+  let POS_PART = null;
   let poShown = 50;
   let pairsCls = 'all', pairsQ = '', pairsLiquid = true, pairsAll = false, pairSel = null;
   const params = new URLSearchParams(location.search);
@@ -56,7 +59,7 @@
       if ((was === 'in' && s.status !== 'in') || (wasAddr && s.address && wasAddr !== s.address)) PXT.signOut();
       renderAtop(); renderSide(); banners();
       if (s.status === 'in' && was !== 'in') { loadMe(); if (ss.get(autoKey()) === '1') setTimeout(() => autoSet(true), 3000); }
-      if (s.status !== 'in' && was === 'in') { ME = PRESETS = POS = TGS = null; alertsSrc = 'public'; sel = ED = null; autoSet(false); renderView(); }
+      if (s.status !== 'in' && was === 'in') { ME = PRESETS = POS = TGS = POS_PART = null; alertsSrc = 'public'; sel = ED = null; autoSet(false); renderView(); }
       if (s.status === 'unconfigured' && was !== 'unconfigured') toast(S('app.signin.unconfigured', "Sign-in isn't set up yet."));
     });
     $('#side').setAttribute('aria-label', S('a11y.nav.sidebar', 'App menu'));
@@ -151,11 +154,12 @@
       const bad = (r && Array.isArray(r.errors) ? r.errors : []).map((x) => (typeof x === 'string' ? x : x && (x.venue || x.name)) || '').filter(Boolean);
       POS_AT = (r && +r.at) || Date.now() / 1000;
       POS_ERR = bad.length ? { venues: bad } : null;
+      POS_PART = bad.length ? bad : null;
     } catch (e) {
       if (e && e.status === 429) { const ra = Math.max(5, +(e.body && e.body.retry_after) || 30); setTimeout(() => { if (signedIn()) loadPositions(); }, ra * 1000); if (!POS) POS_ERR = { venues: [], busy: true }; fillPositions(); return; }
       if (e && e.status === 503) { setTimeout(() => { if (signedIn()) loadPositions(); }, 15e3); }
-      if (e && (e.status === 404 || e.status === 501)) { POS = POS || []; POS_ERR = null; }
-      else POS_ERR = { venues: [] };
+      if (e && (e.status === 404 || e.status === 501)) { POS = POS || []; POS_ERR = null; POS_PART = null; }
+      else { POS_ERR = { venues: [] }; POS_PART = ['?']; }
     }
     fillPositions(); fillStrips(); renderSide();
     closeFromLink();
@@ -165,7 +169,8 @@
     if (closedFromLink || params.get('close') !== '1' || !params.get('pair') || !POS) return;
     closedFromLink = true;
     const pos = POS.find((x) => x.key === params.get('pair') && hedged(x)) || POS.find((x) => x.key === params.get('pair'));
-    if (pos) closeBoth(pos); else banner('link', 'acc', S('app.positions.none_for_link', 'No open position on this market in your accounts.'));
+    if (pos && POS_PART && !hedged(pos)) banner('link', 'acc', posUnknownTxt());
+    else if (pos) closeBoth(pos); else banner('link', 'acc', S('app.positions.none_for_link', 'No open position on this market in your accounts.'));
   }
   async function loadTg() {
     if (!signedIn()) return;
@@ -840,18 +845,20 @@
   function fillPositions() {
     const wrap = $('#poWrap'); if (!wrap) return;
     if (!signedIn()) { wrap.innerHTML = empty(S('app.empty.signed_out', 'Sign in to see your positions and presets.'), S('app.signin.why', ''), WS.status === 'unconfigured' ? '' : `<div class="acts"><button class="btn btn--primary" type="button" data-btn="primary" data-signin>${esc(S('app.signin.button', 'Sign in'))}</button></div>`); return; }
+    // 768–1023: no Value column, so the market name keeps room for whole words next to the «Close both legs» column
     const hcols = narrow() ? [{ k: 'm', t: esc(S('app.positions.col.market', 'Market')) }, { k: 'r', t: esc(S('app.positions.result.title', 'Result so far')), a: 'end', w: 'w-fig' }]
-      : [{ k: 'm', t: esc(S('app.positions.col.market', 'Market')) }, { k: 'n', t: esc(S('app.positions.col.net', 'Gap now')), a: 'end', w: 'w-fig' }, { k: 'v', t: esc(S('app.positions.col.value', 'Value')), a: 'end', w: 'w-pb' }, { k: 'r', t: esc(S('app.positions.result.title', 'Result so far')), a: 'end', w: 'w-fig' }, { k: 'a', t: esc(S('app.positions.close_short', 'Close')), a: 'end', w: 'w-act' }];
+      : [{ k: 'm', t: esc(S('app.positions.col.market', 'Market')) }, { k: 'n', t: esc(S('app.positions.col.net', 'Gap now')), a: 'end', w: 'w-fig' }, ...(desk() ? [{ k: 'v', t: esc(S('app.positions.col.value', 'Value')), a: 'end', w: 'w-pb' }] : []), { k: 'r', t: esc(S('app.positions.result.title', 'Result so far')), a: 'end', w: 'w-fig' }, { k: 'a', t: esc(S('app.positions.close_short', 'Close')), a: 'end', w: 'w-cb' }];
     const head = (n) => `<div class="boardp__h"><div class="tabs"><span class="tab" aria-selected="true">${esc(S('app.positions.pairs.title', 'Hedged pairs'))}${n != null ? ` <span class="t-nums">${n}</span>` : ''}</span></div><span class="t-small">${esc(S('app.positions.source', ''))}</span></div>`;
     // loading: the shape of the most common answer (no hedged pairs yet: a heading line, a body of up to three lines, one button), so the block keeps its height
     if (!POS && !POS_ERR) { wrap.innerHTML = `<div class="panelx poempty" aria-busy="true"><span class="sr" role="status">${esc(S('app.empty.positions_loading', ''))}</span><h2 class="t-h3"><span class="sk sk--h" data-skeleton></span></h2><p class="t-body"><span class="sk sk--p" data-skeleton></span></p><div class="acts"><span class="sk sk--btn" data-skeleton></span></div></div>`; return; }
-    const errCard = POS_ERR ? errBox(POS_ERR.busy ? S('app.positions.read_error', "Couldn't read {venue} for this address · retrying", { venue: 'Hyperliquid' }) : POS_ERR.venues.length === 1 ? S('state.error.venue', "{venue} isn't responding.", { venue: VN[POS_ERR.venues[0]] || POS_ERR.venues[0] })
+    const errCard = POS_ERR ? errBox(POS_ERR.busy ? S('app.positions.read_error', "Couldn't read {venue} for this address · retrying", { venue: 'Hyperliquid' }) : POS_ERR.venues.length ? posUnknownTxt()
       : S('state.error.positions', "Couldn't read your positions right now. Nothing changed on the exchanges."), POS_AT, 'pos') : '';
     if (!POS) { wrap.innerHTML = errCard; bindRetry(wrap); return; }
-    const hp = POS.filter(hedged), other = POS.filter((p) => !hedged(p));
-    const rows = hp.map((p) => pairRow(p, hcols)).join('');
+    // an incomplete answer: the rows without both legs are «unknown» and stay in Hedged pairs with no close button; no «Other positions»
+    const hp = POS.filter(hedged), unk = POS_PART ? POS.filter((p) => !hedged(p)) : [], other = POS_PART ? [] : POS.filter((p) => !hedged(p));
+    const rows = hp.map((p) => pairRow(p, hcols)).join('') + unk.map((p) => unkRow(p, hcols)).join('');
     const openRow = $('#poT tr.open'); const keep = openRow ? openRow.dataset.key : null;
-    wrap.innerHTML = `${errCard}${hp.length ? `<section class="boardp">${head(hp.length)}<table class="tbl" data-table id="poT">${TH(hcols)}<tbody>${rows}</tbody></table></section>`
+    wrap.innerHTML = `${errCard}${hp.length || unk.length ? `<section class="boardp">${head(hp.length + unk.length)}<table class="tbl" data-table id="poT">${TH(hcols)}<tbody>${rows}</tbody></table></section>`
       : POS_ERR ? '' : empty(S('app.positions.pairs.empty', 'No open positions'), S('app.empty.positions', ''), `<div class="acts"><a class="btn btn--secondary" data-btn="secondary" href="/app" data-view="alerts">${esc(S('app.nav.alerts', 'Live gaps'))}</a></div>`).replace('class="panelx empty"', 'class="panelx empty poempty"')}
       ${other.length ? otherHtml(other) : ''}`;
     if (other.length) page('o', other, O_PAGE);
@@ -872,6 +879,22 @@
     };
     return `<tr class="is-link" data-key="${esc(p.key)}" data-idx="${idx}" tabindex="0" aria-expanded="false">${cols.map((c) => cell[c.k]).join('')}</tr>`;
   }
+  function posUnknownTxt() {
+    const v = (POS_PART || []).filter((x) => x === 'hl' || x === 'lt');
+    if (!v.length) return S('state.error.positions', "Couldn't read your positions right now. Nothing changed on the exchanges.");
+    return S('app.positions.unknown', "{venue} didn't answer — positions unknown. Don't close one leg; try again in a moment.", { venue: v.length > 1 ? S('app.positions.unknown_both', 'Hyperliquid and Lighter') : VN[v[0]] });
+  }
+  function unkRow(p, cols) {
+    const g = p.hl || p.lt || {}, val = (+(p.hl && p.hl.value) || 0) + (+(p.lt && p.lt.value) || 0);
+    const cell = {
+      m: `<td data-col="m"><span class="mkt">${coin(p)}<span class="nm"><span class="row gap-8"><span class="t-name">${label(p)}</span>${dex(p)}</span><span class="row gap-8">${g.side ? tag(g.side) : ''}<span class="dotline t-small">${dot('off')}<span>${esc(S('app.positions.unknown_row', 'Status unknown'))}</span></span></span></span></span></td>`,
+      n: `<td data-col="n" class="r"><span class="t-num c-3">—</span></td>`,
+      v: `<td data-col="v" class="r"><span class="t-num">${val ? usd(val) : '—'}</span></td>`,
+      r: `<td data-col="r" class="r"><span class="t-num c-3">—</span></td>`,
+      a: `<td data-col="a" class="r"><span class="t-num c-3">—</span></td>`,
+    };
+    return `<tr data-unk="1">${cols.map((c) => cell[c.k]).join('')}</tr>`;
+  }
   // a row opens «Result so far» and «Paid hours» under it (an expansion row; the table's columns stay fixed)
   function togglePos(r) {
     const nx = r.nextElementSibling; const open = nx && nx.classList.contains('xrow');
@@ -889,15 +912,18 @@
         <dt class="t-body">${esc(S('app.positions.result.fees', 'Fees'))}</dt><dd class="t-num">${sign(-res.fees)}</dd>
         <dt class="t-body">${esc(S('app.positions.result.drift', 'Price drift'))}</dt><dd class="t-num">${sign(res.drift)}</dd></dl>${legLine(L)}${legLine(Sx)}</div>
       <div class="stack gap-16"><h3 class="t-h3">${esc(S('app.positions.hours.title', 'Paid hours'))}</h3><p class="t-small">${esc(S('app.positions.hours.est', ''))}</p>
-        <dl class="kv">${hrsEst.length ? hrsEst.map((h) => `<dt class="t-body">${esc(S('app.positions.hours.row', '{time} UTC', { time: PX.clock(h.ts).replace(' UTC', '') }))}</dt><dd class="t-num${h.usd < 0 ? ' c-dn' : ''}">${sign(+h.usd)}</dd>`).join('') : `<dt class="t-small">${esc(S('app.empty.history', ''))}</dt><dd></dd>`}</dl></div></div></td>`;
+        <dl class="kv">${hrsEst.length ? hrsEst.map((h) => `<dt class="t-body">${esc(S('app.positions.hours.row', '{time} UTC', { time: PX.clock(h.ts).replace(' UTC', '') }))}</dt><dd class="t-num${h.usd < 0 ? ' c-dn' : ''}">${sign(+h.usd)}</dd>`).join('') : `<dt class="t-small">${esc(S('app.empty.history', ''))}</dt><dd></dd>`}</dl></div>
+        ${r.querySelector('[data-close]') ? '' : `<div class="pexp__act"><button class="btn btn--secondary btn--block" type="button" data-btn="secondary" data-xclose="${r.dataset.idx}">${esc(S('app.positions.close_both', 'Close both legs'))}</button></div>`}</div></td>`;
     r.after(tr); r.classList.add('open'); r.setAttribute('aria-expanded', 'true');
+    const xb = $('[data-xclose]', tr); if (xb) xb.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); closeBoth(POS[+xb.dataset.xclose]); });
   }
   function otherHtml(other) {
     const cols = narrow() ? [{ k: 'm', t: esc(S('app.positions.col.market', 'Market')) }, { k: 'a', t: esc(S('app.positions.close_short', 'Close')), a: 'end', w: 'w-act' }]
       : [{ k: 'm', t: esc(S('app.positions.col.market', 'Market')) }, { k: 'v', t: esc(S('app.positions.col.value', 'Value')), a: 'end', w: 'w-pb' }, { k: 'f', t: esc(S('app.positions.col.funding', 'Funding since open')), a: 'end', w: 'w-fig' }, { k: 'a', t: esc(S('app.positions.close_short', 'Close')), a: 'end', w: 'w-act' }];
     const row = (p) => { const one = p.hl ? 'hl' : 'lt', g = p[one], idx = POS.indexOf(p);
-      const act = p.key && byKey()[p.key] ? `<button class="btn btn--row" type="button" data-btn="row" data-close="${idx}">${esc(S('app.positions.close_' + one, one === 'hl' ? 'Close on Hyperliquid' : 'Close on Lighter'))}</button>`
-        : `<a class="btn btn--row" data-btn="row" href="${tradeUrl(one, p)}" target="_blank" rel="noopener">${esc(S('app.positions.close_' + one, one === 'hl' ? 'Close on Hyperliquid' : 'Close on Lighter'))}</a>`;
+      const full = esc(S('app.positions.close_' + one, one === 'hl' ? 'Close on Hyperliquid' : 'Close on Lighter')), inner = `${venue(one, 1)}<span>${esc(S('app.positions.close_short', 'Close'))}</span>`;
+      const act = p.key && byKey()[p.key] ? `<button class="btn btn--row" type="button" data-btn="row" data-close="${idx}" aria-label="${full}" title="${full}">${inner}</button>`
+        : `<a class="btn btn--row" data-btn="row" href="${tradeUrl(one, p)}" target="_blank" rel="noopener" aria-label="${full}" title="${full}">${inner}</a>`;
       const cell = { m: `<td data-col="m"><span class="mkt">${coin(p)}<span class="nm"><span class="row gap-8"><span class="t-name">${label(p)}</span>${dex(p)}</span><span class="row gap-8">${tag(g.side)}<span class="dotline t-small">${dot('warn')}<span>${esc(S('app.positions.single', 'Not hedged'))}</span></span></span></span></span></td>`,
         v: `<td data-col="v" class="r"><span class="fig"><span class="t-num">${usd(+g.value || 0)}</span><span class="t-nums${(+g.upnl || 0) < 0 ? ' c-dn' : ''}">${sign(+g.upnl || 0)}</span></span></td>`,
         f: `<td data-col="f" class="r"><span class="t-num">${g.funding_usd != null ? sign(+g.funding_usd) : '—'}</span></td>`, a: `<td data-col="a" class="r">${act}</td>` };
@@ -1129,9 +1155,12 @@
   }
   async function keysBlock() {
     const on = S('app.settings.keys.on', 'Active'), off = S('app.settings.keys.off', 'Not set');
-    const st1 = (ok) => `${dot(ok ? '' : 'warn')}<span>${esc(ok ? on : off)}</span>`;
-    const put2 = (st) => { if (!$('#kHl')) return; $('#kHl').innerHTML = st1(st && st.hl && st.hl.ready); $('#kLt').innerHTML = st1(st && st.lt && st.lt.ready); $('#kRm').disabled = !(st && ((st.hl && st.hl.ready) || (st.lt && st.lt.ready)));
-      $('#kOn').hidden = !!(st && st.ready); $('#kRm').hidden = !$('#kOn').hidden && $('#kRm').disabled;
+    const unk = S('app.settings.keys.unreachable', 'Key stored · exchange not reachable');
+    const st1 = (x) => { const ok = !!(x && x.ready), u = !ok && !!(x && x.unknown); return `${dot(ok ? '' : u ? 'off' : 'warn')}<span>${esc(ok ? on : u ? unk : off)}</span>`; };
+    const put2 = (st) => { if (!$('#kHl')) return; $('#kHl').innerHTML = st1(st && st.hl); $('#kLt').innerHTML = st1(st && st.lt);
+      const any = !!(st && (st.local || (st.hl && st.hl.ready) || (st.lt && st.lt.ready)));
+      $('#kRm').disabled = !any;
+      $('#kOn').hidden = !!(st && (st.ready || (st.local && ((st.hl && st.hl.unknown) || (st.lt && st.lt.unknown))))); $('#kRm').hidden = !any;
       if (st && st.ready) store.set('px.oc.ready.' + WS.address, 1); };
     $('#kOn').addEventListener('click', async () => {
       const b = $('#kOn'); b.disabled = true;

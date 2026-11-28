@@ -123,6 +123,8 @@
 @media (max-width:767px){.boardp__f{padding:16px}.boardp__n{padding:0 16px 16px}}
 .tbl .w-fig{width:136px}.tbl .w-pb{width:136px}.tbl .w-st{width:136px}.tbl .w-act{width:144px}.tbl .w-legs{width:104px}.tbl .w-lev{width:72px}.tbl .w-rate{width:120px}
 @media (max-width:1439px){.tbl .w-st{width:112px}.tbl .w-act{width:136px}.tbl .w-rate{width:112px}}
+/* positions: «Close both legs» fits its column at every width */
+.tbl .w-cb{width:160px}
 .tbl .nm .nm__l2{flex-wrap:nowrap}
 @media (max-width:767px){.tbl .w-fig{width:128px}.tbl .w-rate{width:96px}}
 .stcell{display:flex;flex-direction:column;gap:8px}
@@ -195,6 +197,7 @@
 .auto__log li{display:flex;gap:12px}
 .pexp{display:grid;grid-template-columns:repeat(1,minmax(0,1fr));gap:24px;padding:24px;background:var(--ink-1)}
 @media (min-width:768px){.pexp{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pexp__act{grid-column:1/-1}
 .legline{display:flex;flex-direction:column;gap:8px}
 .legline > .row{gap:8px;flex-wrap:wrap}
 /* empty states: a dashed ink panel, one heading, one line, one action (SPEC §5) */

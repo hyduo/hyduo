@@ -356,7 +356,18 @@
       return r === true;
     } catch (e) { show(H(null, title), P(codeText(e), 'c-dn')); return false; }
   }
-  async function keys(address) { const O = await load(); return O.status(address); }
+  // Settings: whether a key is in this browser is read from its own storage (IndexedDB via /oneclick/common.js), never inferred from an
+  // exchange answer. hl-agent / lt-seed are the record kinds of oneclick/hl.js and oneclick/lighter.js. unknown = a key is here but the
+  // exchange didn't answer (or answered with an error), so whether it is approved can't be told now.
+  async function keys(address) {
+    let st = null; try { const O = await load(); st = await O.status(address); } catch { st = null; }
+    let C = null; try { C = await import('/oneclick/common.js'); } catch { C = null; }
+    const here = async (kind) => { try { return !!(C && address && (await C.secret(kind, address, false))); } catch { return false; } };
+    const [lh, ll] = await Promise.all([here('hl-agent'), here('lt-seed')]);
+    const one = (x, local) => { const ready = !!(x && x.ready); return { ...(x || {}), ready, local, unknown: !ready && local && (!x || !!x.code || x.account === false) }; };
+    const hl = one(st && st.hl, lh), lt = one(st && st.lt, ll);
+    return { ready: !!(hl.ready && lt.ready), hl, lt, local: lh || ll };
+  }
   async function forget(address) { const O = await load(); return O.forgetKeys(address); }
 
   window.PXT = { init(c) { ctx = c; drawBanner(); }, openBoth, closeBoth, signOut, keys, forget, setup: setupOnly, show, lock, autoClose, allowed: allowedNow, codeText };
