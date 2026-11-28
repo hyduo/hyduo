@@ -132,9 +132,23 @@
   const kvRow = (dt, dd, cls = '') => `<dt class="t-body">${dt}</dt><dd class="t-num${cls ? ' ' + cls : ''}">${dd}</dd>`;
   const legHead = (v, side) => `<span class="row gap-12">${tag(side)}${venue(v, 1)}<span>${esc(VN[v])}</span></span>`;
 
+  // ---- safety net: never open a closed alert, never open against the side the live rates pay now ------------------------------------
+  // long goes where funding is lower: the live pair from /api/state (ctx.live) decides; null = no gap or unknown
+  const liveLong = (q) => {
+    if (!q) return null;
+    const a = q.hl && q.hl.f != null && q.hl.f !== '' ? +q.hl.f : NaN, b = q.lt && q.lt.f != null && q.lt.f !== '' ? +q.lt.f : NaN;
+    if (isFinite(a) && isFinite(b)) return a < b ? 'hl' : b < a ? 'lt' : null;
+    return q.long === 'hl' || q.long === 'lt' ? q.long : null;
+  };
+  const sideStale = (p) => { if (!p || p.ended_at != null) return true; const L = liveLong((ctx.live && ctx.live(p.key)) || p); return !L || L !== p.long; };
+  const changed = (p, title) => show(H(p, title), `${P(S('app.open.gap_changed', 'The gap changed — check the side again.'), 'c-dn')}${ONE(`<a class="btn btn--secondary" data-btn="secondary" href="${PX.pairUrl(p.key)}">${esc(S('app.open.gap_changed_cta', 'See the market now'))}</a>`)}`);
+
   // ---- open both: confirm with every dollar shown, two-line progress, receipt --------------------------------------------------------
-  async function openBoth(p) {
+  // chosen = what the ticket shows ({size_usd, leverage}); without it the stored ticket (ctx.preset). The leverage is the ticket's step,
+  // never above the market's max (PX.tkLev), so the window and the orders carry the number the card showed.
+  async function openBoth(p, chosen) {
     const title = S('app.open.title', 'Open both legs on {label}', { label: PX.labelText(p) });
+    if (sideStale(p)) return changed(p, title);
     if (!allowed()) return gateWindow(p, title);
     if (PXW.state().status !== 'in') return ctx.gate === 'open' && ctx.tier !== 'whale' ? signInNote(p, title) : PXW.signIn().catch(() => {});
     if (!ctx.oneclick()) return show(H(p, title), `${P(S('app.open.manual', '', { long_venue: vname(p.long), short_venue: vname(p.long === 'hl' ? 'lt' : 'hl'), size: money(ctx.preset().size_usd) }))}${manualLinks(p)}`);
@@ -143,9 +157,9 @@
     try { OCm = await load(); } catch { return show(H(p, title), `${P(OC && OC.CODES ? OC.CODES.signer : S('app.errors.generic', ''))}${manualLinks(p)}`); }
     if (!(await ensureSetup(p, title))) return;
     wait(p, title);
-    const pair = await ocPair(p), pre = ctx.preset();
+    const pair = await ocPair(p), pre = chosen && +chosen.size_usd > 0 ? chosen : ctx.preset();
     if (pair.lt.id == null) return show(H(p, title), `${P(S('pair.missing', ''))}${manualLinks(p)}`);
-    const preset = { size_usd: +pre.size_usd || 1000, leverage: +pre.leverage || 2 };
+    const preset = { size_usd: +pre.size_usd || 1000, leverage: PX.tkLev(+pre.leverage || 2, p) };
     let pf, fm;
     try { [pf, fm] = await Promise.all([OCm.preflight(pair, preset), freeMargins(PXW.state().address, pair.hl.name)]); } catch (e) { return show(H(p, title), `${P(codeText(e), 'c-dn')}${manualLinks(p)}`); }
     const pl = pf.plan || {}, s = p.long === 'hl' ? 'lt' : 'hl', sym = p.sym || '';
@@ -178,6 +192,7 @@
     if (!go || !pf.ok) return;
     go.addEventListener('click', async () => {
       if (go.disabled) return;
+      if (sideStale(p)) return changed(p, title);
       go.disabled = true; lock(true);
       const first = pl.first || p.long, second = first === 'hl' ? 'lt' : 'hl';
       progress(p, title, [[first, 'opening'], [second, 'waiting']]);

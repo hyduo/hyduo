@@ -475,13 +475,17 @@
   const TK_K = 'px.ticket';
   const SIZES = [1000, 5000, 10000, 25000];
   const TK_M = 'px.ticket.mode', TK_G = 'px.ticket.margin';
+  // the leverage the ticket shows (and «Open both legs» sends): one of the four steps, never above the market's max
+  const TK_LEVS = [1, 2, 3, 5];
+  const tkLev = (lv, p) => { const mx = levMax(p) || 0, ok = TK_LEVS.filter((x) => !mx || x <= mx); return ok.includes(+lv) ? +lv : ok[ok.length - 1] || 1; };
+  const cents = (x) => Math.round(+x * 100) / 100;
   const ticketPreset = (def) => { const t = store.get(TK_K, null); const d = def || { size_usd: PUB, leverage: 2 }; return { size_usd: t && +t.size_usd > 0 ? +t.size_usd : +d.size_usd || PUB, leverage: t && +t.leverage > 0 ? +t.leverage : +d.leverage || 2 }; };
   function ticket(host, p, o = {}) {
     if (!host) return;
     const pr = ticketPreset(o.preset);
     // always the same four steps (no jump when the market's caps land); a step above the pair's max is shown disabled, never offered
-    const mx = levMax(p) || 0, levs = [1, 2, 3, 5], levOk = (x) => !mx || x <= mx, okLevs = levs.filter(levOk);
-    if (!okLevs.includes(pr.leverage)) pr.leverage = okLevs[okLevs.length - 1] || 1;
+    const mx = levMax(p) || 0, levs = TK_LEVS, levOk = (x) => !mx || x <= mx;
+    pr.leverage = tkLev(pr.leverage, p);
     const net = p ? (p.net_now ?? p.net) : null, gap = net != null && net > 0 && Math.abs(net) >= 0.00005;
     const pb = p ? (p.payback_h_now ?? p.payback_h) : null;
     const long = p && p.long ? p.long : 'hl', short = other(long);
@@ -489,8 +493,8 @@
     const legRow = (v, side) => { const f = fr(v), gets = f == null ? null : side === 'long' ? -f : f;
       return `<div class="tk__leg">${tag(side)}${vname(v, '24')}<span class="t-num tk__rate">${pct(f)}</span><span class="t-small tk__you ${gets != null && gets < 0 ? 'c-dn' : ''}">${gets == null ? (p ? '' : '<span class="sk sk--txt" data-skeleton>&nbsp;</span>') : esc(gets >= 0 ? S('app.alerts.detail.receive', 'you get {r}% / h', { r: Math.abs(gets).toFixed(4) }) : S('app.alerts.detail.pay', 'you pay {r}% / h', { r: Math.abs(gets).toFixed(4) }))}</span></div>`; };
     const mode = store.get(TK_M, 'size') === 'margin' ? 'margin' : 'size', lev = pr.leverage;
-    const mg = mode === 'margin' ? Math.max(10, +store.get(TK_G, 0) || Math.round(pr.size_usd / lev)) : null;
-    const sz = mode === 'margin' ? mg * lev : pr.size_usd, fees = sz * takers(p) / 100;
+    const mg = mode === 'margin' ? cents(Math.max(10, +store.get(TK_G, 0) || Math.round(pr.size_usd / lev))) : null;
+    const sz = mode === 'margin' ? cents(mg * lev) : pr.size_usd, fees = sz * takers(p) / 100;
     const pgap = p && p.hl && p.lt && +p.hl.px > 0 && +p.lt.px > 0 ? (p.hl.px / p.lt.px - 1) * 100 : null;
     const gated = !gateOpen() && o.tier !== 'whale';
     const perh = gap ? (net / 100) * sz : null;
@@ -523,8 +527,8 @@
           <div class="tk__note"><span class="t-small">${esc(S('app.trade.fallback', 'If the second leg fails, the first closes right away.'))}</span>${gateOpen() ? hbIn('whale') : ''}</div>`}
       <p class="t-small tk__risk">${esc(S('pair.risk', 'Funding resets every hour and can flip. Each leg liquidates on its own exchange.'))}</p>
     </div>`;
-    const put = (sz2, lv2) => { store.set(TK_K, { size_usd: sz2, leverage: lv2 }); if (mode === 'margin') store.set(TK_G, sz2 / lv2); ticket(host, p, o); if (o.onChange) o.onChange({ size_usd: sz2, leverage: lv2 }); };
-    $$('[data-md]', host).forEach((b) => b.addEventListener('click', () => { if (b.dataset.md === mode) return; store.set(TK_M, b.dataset.md); if (b.dataset.md === 'margin') store.set(TK_G, sz / lev); put(sz, lev); }));
+    const put = (sz2, lv2) => { store.set(TK_K, { size_usd: sz2, leverage: lv2 }); if (mode === 'margin') store.set(TK_G, cents(sz2 / lv2)); ticket(host, p, o); if (o.onChange) o.onChange({ size_usd: sz2, leverage: lv2 }); };
+    $$('[data-md]', host).forEach((b) => b.addEventListener('click', () => { if (b.dataset.md === mode) return; store.set(TK_M, b.dataset.md); if (b.dataset.md === 'margin') store.set(TK_G, cents(sz / lev)); put(sz, lev); }));
     // by margin: the size of a leg = margin × leverage, written in place while typing (the field keeps its focus)
     // a margin that is not a number or under $10: the field says so under it, every figure computed from it shows «—» (never the last
     // value or one computed from the bad input) and «Open both legs» waits until the field is valid again
@@ -536,15 +540,20 @@
       const set = (k, t) => { const e = $(`[data-tk="${k}"]`, host); if (e) e.textContent = t; };
       const gb = $('[data-tkgo]', host); if (gb) gb.disabled = !(ok && goOk);
       if (!ok) { ['size', 'fees', 'pb'].forEach((k) => set(k, '—')); set('sizen', '\u00a0'); if (gap) set('usd', '—'); return; }
-      const s2 = n * lev; store.set(TK_G, n); store.set(TK_K, { size_usd: s2, leverage: lev });
+      const s2 = cents(n * lev); store.set(TK_G, n); store.set(TK_K, { size_usd: s2, leverage: lev });
       set('size', money(s2)); set('sizen', S('calc.position_note', '{size} long + {size} short.', { size: money(s2) })); set('fees', usd(s2 * takers(p) / 100));
       if (gap) { set('usd', S('calc.per_h_val', '{usd_h} / h', { usd_h: usd((net / 100) * s2) })); set('pb', pb != null && isFinite(pb) ? hrs(+pb) : '—'); }
       if (o.onChange) o.onChange({ size_usd: s2, leverage: lev });
     });
     $$('[data-sz]', host).forEach((b) => b.addEventListener('click', () => put(+b.dataset.sz, lev)));
-    $$('[data-lv]', host).forEach((b) => b.addEventListener('click', () => put(sz, +b.dataset.lv)));
-    // «Open both legs» opens what the ticket shows now (a margin typed after the render counts, never the size of the first render)
-    const go = $('[data-tkgo]', host); if (go && o.onOpen) go.addEventListener('click', () => { const t = store.get(TK_K, null); o.onOpen(mode === 'margin' && t && t.leverage === lev && +t.size_usd > 0 ? { size_usd: +t.size_usd, leverage: lev } : { size_usd: sz, leverage: lev }); });
+    // by margin the margin stays (the last valid one typed) and the size follows it: size = margin × leverage; by size the size stays
+    $$('[data-lv]', host).forEach((b) => b.addEventListener('click', () => { const lv2 = +b.dataset.lv;
+      if (mode === 'margin') { const m = cents(Math.max(10, +store.get(TK_G, 0) || mg)); store.set(TK_G, m); put(cents(m * lv2), lv2); } else put(sz, lv2); }));
+    // «Open both legs» opens what the ticket shows now (a margin typed after the render counts, never the size of the first render);
+    // the shown size and leverage are written to the store first, so a page that hands over to /app (pair.js) sends the same
+    const go = $('[data-tkgo]', host); if (go && o.onOpen) go.addEventListener('click', () => { const t = store.get(TK_K, null);
+      const c = mode === 'margin' && t && +t.leverage === lev && +t.size_usd > 0 ? { size_usd: +t.size_usd, leverage: lev } : { size_usd: sz, leverage: lev };
+      store.set(TK_K, c); o.onOpen(c); });
   }
 
   // ---- the 24 settled hours chart and the two-exchange stats table (the /app detail and the /pair page share them) ------------------
@@ -576,5 +585,5 @@
   const faqItem = (q, aHtml, open) => `<details${open ? ' open' : ''}><summary class="t-h3">${/\$HYDUO/.test(q) ? `<span class="faq__q">${esc(q)}<span class="faq__tk">${tokenIcon()}</span></span>` : `<span>${esc(q)}</span>`}${ic('plus')}</summary><p class="ans t-body"${open ? '' : ' hidden'}>${aHtml}</p></details>`;
   document.addEventListener('toggle', (e) => { const d = e.target; if (d && d.tagName === 'DETAILS') { const a = d.querySelector(':scope > .ans'); if (a) a.hidden = !d.open; } }, true);
   window.PX = { gc, PUB, config, engineStall, partialTxt, delayNote, venueState, vAge, venueDownTxt, venuesLive, pairStaleTxt, startingTxt, reasonTxt, nowS, say, brand, XH, xUrl, XMARK, GHMARK, GHURL, token, tokenP, gateOpen, caOf, caSlot, addrHtml, copyText, openLine, nbh, hbIn, badge, chipFor, tierName, badgeText, RM, esc, $, $$, S, boot, prefetch, fresh, applyStrings, pct, usd, money, kmoney, hrs, mmss, big, ago, dur, clock, REASON, api, poll,
-    coin, tokenIcon, withToken, dex, dexOf, venue, vname, built, marks, marksH, legs, tag, label, labelText, pairUrl, tradeUrl, VN, CLSN, MARK, brandLink, dot, IC, ic, NEED, TIER_NAME, roll, rollSet, toFunding, countdown, cdWords, motion, loops, store, levMax, takers, dupSet, bk, steady, steadyTxt, spark, chrome, ticket, ticketPreset, other, sideWord, chartHtml, statsHtml, TH, faqItem, ovl, whenBooted };
+    coin, tokenIcon, withToken, dex, dexOf, venue, vname, built, marks, marksH, legs, tag, label, labelText, pairUrl, tradeUrl, VN, CLSN, MARK, brandLink, dot, IC, ic, NEED, TIER_NAME, roll, rollSet, toFunding, countdown, cdWords, motion, loops, store, levMax, takers, dupSet, bk, steady, steadyTxt, spark, chrome, ticket, ticketPreset, tkLev, other, sideWord, chartHtml, statsHtml, TH, faqItem, ovl, whenBooted };
 })();

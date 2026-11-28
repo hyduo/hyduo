@@ -449,6 +449,8 @@
   "app.open.done.body": "Long on {long_venue}, short on {short_venue}, {size} each. Next funding in {countdown}.",
   "app.open.manual": "Open each leg on its exchange: long on {long_venue}, short on {short_venue}, {size} each.",
   "app.open.gate": "One click on both legs needs Whale: $200 of $HYDUO.",
+  "app.open.gap_changed": "The gap changed — check the side again.",
+  "app.open.gap_changed_cta": "See the market now",
   "app.trade.fees": "Entry fees, both legs",
   "app.trade.price_gap": "Price gap",
   "app.trade.margin": "Margin on {venue}",

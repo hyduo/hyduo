@@ -50,7 +50,7 @@
   function start() {
     PX.config().then((c) => { CFG = c || CFG; if (view === 'settings') fillSettings(); if (view === 'telegram') fillTelegram(); }).catch(() => {});
     PXT.init({ get tier() { return tier(); }, get gate() { return gate(); }, preset: () => PX.ticketPreset(main() || { size_usd: PX.PUB, leverage: 2 }),
-      oneclick: () => !!(CFG.features && CFG.features.oneclick), onDone: () => { loadPositions(); } });
+      oneclick: () => !!(CFG.features && CFG.features.oneclick), live: (key) => byKey()[key] || null, onDone: () => { loadPositions(); } });
     W.on((s) => {
       const was = WS.status, wasAddr = WS.address; WS = s;
       if ((was === 'in' && s.status !== 'in') || (wasAddr && s.address && wasAddr !== s.address)) PXT.signOut();
@@ -525,14 +525,14 @@
     if (fromSel) d.addEventListener('close', () => setTimeout(() => { const r = document.querySelector(fromSel); if (r) r.focus(); }, 0), { once: true }); d.setAttribute('aria-label', PX.labelText(a)); const band = $('.dband', d); if (band) band.remove();
     if (!hours) pairData(a.key).then((x) => { if (!x || !d.open) return; if (PCACHE[a.key]) PCACHE[a.key].d = x; const ch = $('.chart', d); if (ch) ch.outerHTML = PX.chartHtml(x.hours || []); });
     PX.ticket($('#tkSheet'), { ...p, ...a, hl: { ...(p.hl || {}), f: a.last_f_hl ?? a.f_hl }, lt: { ...(p.lt || {}), f: a.last_f_lt ?? a.f_lt }, net: a.id != null ? alertNet(a) : p.net, payback_h: a.payback_h_now ?? a.payback_h },
-      { preset: main(), tier: tier(), closed: a.ended_at != null, onOpen: () => { d.close(); openBoth(a); } });
+      { preset: main(), tier: tier(), closed: a.ended_at != null, onOpen: (c) => { d.close(); openBoth(a, c); } });
   }
   function ticketFor(a, p) {
     const host = $('#tkHost'); if (!host) return;
     const q = { ...p, ...a, hl: { ...(p.hl || {}), f: a.ended_at == null ? (a.last_f_hl ?? a.f_hl) : a.f_hl }, lt: { ...(p.lt || {}), f: a.ended_at == null ? (a.last_f_lt ?? a.f_lt) : a.f_lt }, net: alertNet(a), payback_h: a.ended_at == null ? (a.payback_h_now ?? a.payback_h) : a.payback_h };
     const sig = JSON.stringify([a.id, q.net, q.hl.f, q.lt.f, gate(), tier(), PX.ticketPreset(main()), PX.levMax(q), !!(+q.hl.px > 0 && +q.lt.px > 0)]);
     if (host.dataset.sig === sig) return; host.dataset.sig = sig;
-    PX.ticket(host, q, { preset: main(), tier: tier(), closed: a.ended_at != null, onOpen: () => openBoth(a), onChange: () => { host.dataset.sig = ''; } });
+    PX.ticket(host, q, { preset: main(), tier: tier(), closed: a.ended_at != null, onOpen: (c) => openBoth(a, c), onChange: () => { host.dataset.sig = ''; } });
   }
   // the sticky trade bar (≤ 1023, above the tab bar): the selected gap — coin, name, $ / h, «Open both legs» opens the sheet
   function tbHide() { const tb = $('#tradebar'); if (tb) tb.hidden = true; }
@@ -1214,7 +1214,7 @@
     const drawDet = () => { if (det) { det.hidden = false; put(det, detailHtml(a, c ? c.pair || p : p, c ? c.hours || [] : null)); } };
     if (desk() || quiet) drawDet();
     // phone / tablet opening the sheet: the ticket lives in the sheet; the page's own ticket is not redrawn under it (it follows on the next quiet pass)
-    const host = desk() || quiet ? $('#tkHost') : null; if (host) { const sig = JSON.stringify([p.key, p.net, gate(), tier(), PX.ticketPreset(main())]); if (host.dataset.sig !== sig) { host.dataset.sig = sig; PX.ticket(host, p, { preset: main(), tier: tier(), onOpen: () => openBoth({ ...a, ended_at: null }), onChange: () => { host.dataset.sig = ''; } }); } }
+    const host = desk() || quiet ? $('#tkHost') : null; if (host) { const sig = JSON.stringify([p.key, p.net, gate(), tier(), PX.ticketPreset(main())]); if (host.dataset.sig !== sig) { host.dataset.sig = sig; PX.ticket(host, p, { preset: main(), tier: tier(), onOpen: (c) => openBoth({ ...a, ended_at: null }, c), onChange: () => { host.dataset.sig = ''; } }); } }
     // phone / tablet: the trade bar carries the selected market; a row or the bar opens the detail + ticket sheet
     const sheet = () => { const cc = PCACHE[p.key] && PCACHE[p.key].d; openSheet({ ...a, ended_at: null }, cc ? cc.pair || p : p, cc ? cc.hours || [] : null); };
     tradebar({ ...a, ended_at: null }, p, sheet);
@@ -1223,10 +1223,10 @@
   }
 
   // ---- open both / close both (trade.js → /oneclick/both.js, loaded on the first press) --------------------------------------------
-  function openBoth(a) {
+  function openBoth(a, chosen) {
     if (!a) return;
     const p = byKey()[a.key] || {};
-    PXT.openBoth({ ...p, ...a, hl: { ...(p.hl || {}), name: (p.hl && p.hl.name) || a.hl_name }, lt: { ...(p.lt || {}), name: (p.lt && p.lt.name) || a.lt_sym || a.sym } });
+    PXT.openBoth({ ...p, ...a, hl: { ...(p.hl || {}), name: (p.hl && p.hl.name) || a.hl_name }, lt: { ...(p.lt || {}), name: (p.lt && p.lt.name) || a.lt_sym || a.sym } }, chosen);
   }
   function closeBoth(pos) {
     if (!pos) return;
@@ -1239,7 +1239,7 @@
   function openFromLink() {
     const key = params.get('pair'); if (!key || !ST || !AL) return;
     openedFromLink = true;
-    const a = AL.find((x) => x.key === key && x.ended_at == null) || AL.find((x) => x.key === key);
+    const a = AL.find((x) => x.key === key && x.ended_at == null);
     const p = byKey()[key];
     if (a) { selId = a.id; fillAlerts(false); openBoth(a); } else if (p) openBoth({ key: p.key, sym: p.sym, label: p.label, cls: p.cls, long: p.long, net: p.net, payback_h: p.payback_h, hl_venue: p.hl.venue, ended_at: null });
   }
