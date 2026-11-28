@@ -222,16 +222,17 @@
     $('#steps').innerHTML = [1, 2, 3, 4].map((i) => `<li class="how__step${i === 1 ? ' on' : ''}" data-i="${i - 1}"><span class="t-label">${String(i).padStart(2, '0')}</span><h3 class="t-h3">${esc(S('landing2.steps.' + i + '.title', ''))}</h3><p class="t-body c-2">${esc(S('landing2.steps.' + i + '.line', ''))}</p>${badgeOf(i)}</li>`).join('');
     if (!$('#scene .sc')) $('#scene').innerHTML = `<div class="sc on" data-s="0"></div><div class="sc" data-s="1"></div><div class="sc" data-s="2"></div><div class="sc" data-s="3"></div>`;
     sceneSize(); sceneSkel();
-    if (how.on) return; how.on = 1;
-    const steps = () => $$('.how__step'); let cur = 0;
-    const set = (i) => { if (i === cur) return; cur = i; steps().forEach((s, k) => s.classList.toggle('on', k === i)); $$('#scene .sc').forEach((s, k) => s.classList.toggle('on', k === i));
+    // px:strings rebuilds the step <li>s: re-observe the new nodes and restore the current step (the observer was bound to the old ones)
+    if (how.on) { if (how.io) { how.io.disconnect(); $$('.how__step').forEach((s) => how.io.observe(s)); } how.set(how.cur, 1); return; } how.on = 1;
+    const steps = () => $$('.how__step'); how.cur = 0;
+    const set = how.set = (i, force) => { if (i === how.cur && !force) return; how.cur = i; steps().forEach((s, k) => s.classList.toggle('on', k === i)); $$('#scene .sc').forEach((s, k) => s.classList.toggle('on', k === i));
       $('#howN').textContent = String(i + 1).padStart(2, '0') + ' / 04'; $('#howBar').style.transform = `scaleX(${(i + 1) / 4})`; };
     if (innerWidth >= 1024 && 'IntersectionObserver' in window) {
-      const io = new IntersectionObserver((es) => es.forEach((x) => { if (x.isIntersecting) set(+x.target.dataset.i); }), { rootMargin: '-50% 0px -50% 0px' });
+      const io = how.io = new IntersectionObserver((es) => es.forEach((x) => { if (x.isIntersecting) set(+x.target.dataset.i); }), { rootMargin: '-50% 0px -50% 0px' });
       steps().forEach((s) => io.observe(s));
     } else if (!PX.RM && 'IntersectionObserver' in window) {
       // phones and tablets: the scene sits under the steps and walks through the four states while it is on screen
-      let t = null; const io = new IntersectionObserver((es) => es.forEach((x) => { clearInterval(t); if (x.isIntersecting) t = setInterval(() => set((cur + 1) % 4), 3200); }));
+      let t = null; const io = new IntersectionObserver((es) => es.forEach((x) => { clearInterval(t); if (x.isIntersecting) t = setInterval(() => set((how.cur + 1) % 4), 3200); }));
       io.observe($('#scene'));
     }
   }
