@@ -1295,6 +1295,30 @@ _on = (TG.public()["gate"], TG.viewer(None)["tier"], TG.viewer(_gw, cached=True)
        json.loads(http("GET", "/api/token")[2]).get("gate"))
 check("gate mode on (default) + CA: tiers apply — anon and unread wallets Free, view free, Free delay 300 s crypto / 1800 s stocks",
       _on == ("on", "free", "free", "free", 300, 1800, "on"), _on)
+# ---- hotfix ENGINE-1: Free /api/pair — hours and stab in the direction of the delayed pair served ---------
+_fk, _tn = "ZZFLIP--ZZFLIP", time.time()
+_fp = pair(_fk, f_hl=0.001, f_lt=0.012)                       # live now: long Hyperliquid
+_h0 = int(_tn // 3600) * 3600
+store.put_paid("hl", "ZZFLIP", [(_h0 - i * 3600, 0.004) for i in range(1, 6)])   # settled hours: HL paid more -> long Lighter earned +0.003/h
+store.put_paid("lt", "ZZFLIP", [(_h0 - i * 3600, 0.001) for i in range(1, 6)])
+_dc = TG.delay_s("free", "crypto")
+_fsnap = (_tn - _dc - 100, {_fk: (0.012, 0.001, 0.011, 0.09 / 0.011, "lt", "hl", True)})   # a delay ago the side was the other way: long Lighter
+_fpd = S._free_pair(S._pair_public(_fp, E.stability(_fp, _tn)), _tn, {_dc: _fsnap})
+_bk0, _fp0 = S.ENG.by_key, S._cache["free_pairs"]
+S.ENG.by_key = {**_bk0, _fk: _fp}
+S._cache["free_pairs"] = {**_fp0, _fk: _fpd}
+_ff = json.loads(http("GET", "/api/pair/" + _fk)[2])
+_fh = [h["net"] for h in _ff["hours"]]
+_ffs = (_ff["view"], _ff["pair"]["long"], len(_fh), all(n > 0 for n in _fh), _ff["pair"]["stab"])
+check("hotfix ENGINE-1 Free /api/pair, side flipped since the delayed snapshot: hours and stab follow the served long (lt), net > 0, held 5/5",
+      _ffs == ("free", "lt", 5, True, {"hours": 5, "held": 5}), _ffs)
+os.environ["FT_GATE_MODE"] = "open"
+_fl = json.loads(http("GET", "/api/pair/" + _fk)[2])
+_fls = (_fl["view"], _fl["pair"]["long"], len(_fl["hours"]), all(h["net"] < 0 for h in _fl["hours"]), _fl["pair"]["stab"])
+check("hotfix ENGINE-1 live view of the same pair unchanged: long hl, hours net < 0, held 0/5", _fls == ("full", "hl", 5, True, {"hours": 5, "held": 0}), _fls)
+os.environ.pop("FT_GATE_MODE")
+S.ENG.by_key, S._cache["free_pairs"] = _bk0, _fp0
+c.execute("DELETE FROM paid WHERE market='ZZFLIP'")
 os.environ["FT_GATE_MODE"] = "nonsense"
 check("gate mode: an unknown value means on", TG.public()["gate"] == "on")
 TG.rpc = _real_rpc

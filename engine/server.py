@@ -613,8 +613,14 @@ def api_pair(key: str, request: Request):
         alerts = [{**a, "delay_s": TG.delay_s("free", a["cls"])} for a in alerts if a["fired_at"] + TG.delay_s("free", a["cls"]) <= now]
         if pair:
             pair = _cache["free_pairs"].get(key) or _free_pair(pair, now, {})
+            if pair["long"] != p["long"]:               # hotfix ENGINE-1: the delayed side differs from live -> stab for the side served
+                st = E.stability(pair, now)
+                pair = {**pair, "stab": {k: v for k, v in st.items() if k in ("hours", "held")}}
         if last_doc:
             last_doc = _free_pair(last_doc, now, {d: _snap_at(now - d) for d in {TG.delay_s("free", "crypto"), TG.delay_s("free", "stock")}})
+        served = pair or last_doc
+        if served and served["long"] != ref["long"]:    # hotfix ENGINE-1: hours in the direction of the block served, not the live one
+            ref = {**ref, "long": served["long"]}
     doc = {"now": now, "served_at": now, "view": view, **lv, "pair": _pair_live(pair, now) if pair else None,
            "reason": reason, "last": {**_pair_live(last_doc, now), "stale": True} if last_doc else None,
            "hours": E.spread_hours(ref, since), "alerts": [_alert_live(a, now) for a in alerts]}
