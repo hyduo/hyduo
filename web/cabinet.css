@@ -457,3 +457,24 @@ tr.is-link:focus-visible{outline-offset:-2px}
 /* Details is the last part of the ticket: opening it pushes nothing; 16 px from the text above it */
 .tk__more{margin-top:8px}
 .tk__well{row-gap:24px}
+/* hotfix 3: the gap figure stays on one line at ≥ 768: «$ / h» and «% / h» side by side, the column sized for the widest
+   figure the formatter makes («−$99.99 / h −0.9999%», 20 mono characters = 175 px). The gap and fees cells drop their left
+   padding (both are right-aligned; the 8 px right padding of the cell before them is the gap between columns), the gap column takes
+   8 px more, the fees column (or the two rate columns on All markets) gives them back: the market column keeps its exact room.
+   Only a figure no formatter makes still wraps inside its cell (never runs into the next column).
+   Phones keep the two-line figure in every row (always stacked, so no row differs from the next) */
+@media (min-width:768px){
+  :is(#alT,#pT) :is(td,th):is([data-col="g"],[data-col="p"]){padding-left:0}
+  :is(#alT,#pT) col.w-fig{width:184px}
+  :is(#alT,#pT) col.w-fig:last-child{width:192px}
+  #alT col.w-pb{width:116px}
+  #pT col.w-rate{width:108px}
+}
+@media (min-width:1440px){#pT col.w-rate{width:116px}}
+@media (max-width:767px){.fig--l{flex-direction:column;align-items:flex-end;flex-wrap:nowrap}}
+/* «over 48 h» / «under 0.1 h» stay one line; the word is a tight prefix, the number and «h» keep the column's right edge */
+.tbl td[data-col="p"]{white-space:nowrap}
+/* the Whale gate's venue links: icon and name always inside the button. Side by side while both fit at their natural width,
+   one under the other (full width) when they do not */
+.tk__manual{display:flex;flex-wrap:wrap}
+.tk__manual > .btn{flex:1 1 0;width:auto;min-width:max-content}

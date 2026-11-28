@@ -90,7 +90,9 @@
   const kmoney = (n) => (n >= 1000 && n % 1000 === 0 ? '$' + n / 1000 + 'k' : money(n));
   // words inside a figure («over», «under») are set in sans (mono carries figures only)
   const wordsSans = (t) => esc(t).replace(/([A-Za-z]{3,})/g, (w) => (w === 'UTC' ? w : '<span class="sw">' + w + '</span>'));
-  const hrs = (h) => (h == null || !isFinite(h) ? '—' : h > 48 ? wordsSans(S('fmt.hours_over', 'over 48 h')) : h < 0.1 ? wordsSans(S('fmt.hours_under', 'under 0.1 h')) : h.toFixed(1) + '\u00a0h');
+  // «over 48 h»: the word is a tight sans prefix (its space is inside it, not a wide mono space), «48 h» keeps the number's right edge
+  const hrsW = (t) => wordsSans(t).replace(/<\/span> /g, '\u00a0</span>').replace(/(\d) (\S+)$/, '$1\u00a0$2');
+  const hrs = (h) => (h == null || !isFinite(h) ? '—' : h > 48 ? hrsW(S('fmt.hours_over', 'over 48 h')) : h < 0.1 ? hrsW(S('fmt.hours_under', 'under 0.1 h')) : h.toFixed(1) + '\u00a0h');
   const mmss = (s) => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
   const big = (x) => (x >= 1e9 ? '$' + (x / 1e9).toFixed(1) + 'B' : x >= 1e6 ? '$' + (x / 1e6).toFixed(1) + 'M' : x >= 1e3 ? '$' + (x / 1e3).toFixed(0) + 'K' : '$' + Math.round(x));
   let SKEW = 0;

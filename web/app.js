@@ -39,6 +39,19 @@
   const steadyTxt = PX.steadyTxt;
   const nb = (t) => String(t).replace(/(\d)\s(h|s|min|%)(?=\b|$|\s)/g, '$1 $2').replace(/\s(ago|gap)\b/g, ' $1').replace(/(\d%?)\s\/\s(h)\b/g, '$1 / $2');
   const put = (el, html) => { if (el && el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; } };
+  // live board rows: when the same rows come back (same ids, same order) only the cells that changed are rewritten — the row and cell
+  // elements stay, so a tap that lands during a data refresh still hits a live row (and focus / selection stay put)
+  const putRows = (el, html, key) => {
+    if (!el || el.dataset.h === html) return;
+    const t = document.createElement('tbody'); t.innerHTML = html;
+    const a = [...el.children], b = [...t.children];
+    const same = a.length && a.length === b.length && a.every((r, i) => r.dataset[key] != null && r.dataset[key] === b[i].dataset[key] && r.children.length === b[i].children.length);
+    if (!same) { put(el, html); return; }
+    a.forEach((r, i) => { const n = b[i];
+      for (const at of n.attributes) if (r.getAttribute(at.name) !== at.value) r.setAttribute(at.name, at.value);
+      [...r.children].forEach((c, j) => { const nc = n.children[j]; if (c.innerHTML !== nc.innerHTML) c.innerHTML = nc.innerHTML; for (const at of nc.attributes) if (c.getAttribute(at.name) !== at.value) c.setAttribute(at.name, at.value); }); });
+    el.dataset.h = html;
+  };
   const TH = (cols) => `<colgroup>${cols.map((c) => `<col${c.w ? ` class="${c.w}"` : ''}>`).join('')}</colgroup><thead><tr>${cols.map((c) => `<th data-col="${c.k}" data-align="${c.a || 'start'}"${c.x ? ' ' + c.x : ''}>${c.t || ''}</th>`).join('')}</tr></thead>`;
   const skRows = (cols, n = 5) => Array.from({ length: n }, () => `<tr>${cols.map((c) => `<td data-col="${c.k}"${c.a === 'end' ? ' class="r"' : ''}>${c.k === 'm' ? '<span class="mkt"><span class="sk sk--coin" data-skeleton></span><span class="sk" data-skeleton style="width:96px"></span></span>' : '<span class="sk" data-skeleton></span>'}</td>`).join('')}</tr>`).join('');
 
@@ -431,7 +444,7 @@
     const all = page('al', list, AL_PAGE());
     const html = all.length ? all.map((a) => alertRow(a, P[a.key], cols)).join('')
       : `<tr><td data-col="m"><span class="t-small">${esc(alertsSrc === 'me' ? S('app.empty.alerts', 'No gap reaches your main preset right now.') : S('app.empty.alerts_public', 'No gap open right now.'))}</span></td>${cols.slice(1).map((c) => `<td data-col="${c.k}"></td>`).join('')}</tr>`;
-    put(body, html);
+    putRows(body, html, 'id');
     if (fresh && !PX.RM && body.firstElementChild && alWhich === 'open') body.firstElementChild.classList.add('is-new');
     const older = alWhich === 'ended' && moreEnded() ? `<button class="btn btn--row" type="button" data-btn="row" data-older>${esc(S('app.alerts.older', 'Show older alerts'))}</button>` : '';
     put($('#alOlder'), older); const ob = $('[data-older]'); if (ob && !ob.dataset.b) { ob.dataset.b = 1; ob.addEventListener('click', olderEnded); }
@@ -1259,7 +1272,7 @@
         g: `<td data-col="g" class="r">${gfig(gap ? esc(S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(v) })) : '—', gap ? PX.gc(v) : 'c-3', pct(p.net))}</td>`,
         p: `<td data-col="p" class="r"><span class="t-num">${gap ? hrs(p.payback_h) : '—'}</span></td>` };
       return `<tr class="is-link${p.stale ? ' is-stale' : ''}" data-key="${esc(p.key)}" tabindex="0" aria-current="${p.key === pairSel}">${cols.map((c) => cell[c.k]).join('')}</tr>`; };
-    put(el, shown.length ? shown.map(row).join('') : `<tr><td data-col="m"><span class="t-small">${esc(S('app.empty.pairs', 'No markets match this filter.'))}</span></td>${cols.slice(1).map((c) => `<td data-col="${c.k}"></td>`).join('')}</tr>`);
+    put(el, shown.length ? shown.map(row).join('') : `<tr><td data-col="m"><span class="t-small">${esc(S('app.empty.pairs', 'No markets match this filter.'))}</span></td>${cols.slice(1).map((c) => `<td data-col="${c.k}"></td>`).join('')}</tr>`, 'key');
     // row taps: delegated (below)
     const sig = pairsCls + '|' + pairsQ + '|' + pairsLiquid; if (fillPairs.sig != null && fillPairs.sig !== sig) PX.say(S('a11y.pairs.count', '{n} markets shown', { n: ps.length })); fillPairs.sig = sig;
     if (!pairSel && shown[0]) pairSel = shown[0].key;
