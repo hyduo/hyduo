@@ -20,11 +20,14 @@
       const h = PX.esc(t).replace(re, (m) => '<span class="fd__tk">' + coin({ sym: m }, 'row') + m + '</span>');
       if (s.dataset.h !== h) { s.innerHTML = h; s.dataset.h = h; }
     });
-    // a line whose copy is missing is dropped; a line marked data-fb (new, its text still waits for strings.json) keeps its HTML text
-    $$('[data-ep],[data-ln],[data-fd]').forEach((el) => { const id = el.dataset.ep || el.dataset.ln || el.dataset.fd; const t = S(id, ''); el.hidden = (!t || t === id) && !el.hasAttribute('data-fb'); });
+    $$('[data-ep],[data-ln],[data-fd]').forEach((el) => { const id = el.dataset.ep || el.dataset.ln || el.dataset.fd; const t = S(id, ''); el.hidden = !t || t === id; });
     $$('[data-fg]').forEach((g) => { g.hidden = !g.querySelector('.fd__i:not([hidden])'); });
     more();
   }
+  // on a phone the example blocks wrap: the last 8 characters of each line stay together, so a wrap never leaves «);» or «},» alone
+  $$('[data-cbw] > pre:not(.cb__pre--wrap) > code').forEach((c) => {
+    c.innerHTML = c.textContent.split('\n').map((l) => (l.length > 12 ? PX.esc(l.slice(0, -8)) + '<span class="cb__nw">' + PX.esc(l.slice(-8)) + '</span>' : PX.esc(l))).join('\n');
+  });
   // a code block with lines past its right edge fades out on the right until it is scrolled to the end (the hint that it scrolls)
   function more() { $$('[data-cbw] > pre').forEach((p) => { const m = p.scrollWidth - p.clientWidth - p.scrollLeft > 1; if (m !== p.hasAttribute('data-more')) p.toggleAttribute('data-more', m); }); }
   $$('[data-cbw] > pre').forEach((p) => p.addEventListener('scroll', more, { passive: true }));

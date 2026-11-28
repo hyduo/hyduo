@@ -13,7 +13,7 @@
 .ep__i:last-child{box-shadow:inset 0 1px 0 var(--line-1),inset 0 -1px 0 var(--line-1)}
 .ep__i[hidden]{display:none}
 .ep__h{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
-.ep__m{padding:4px 8px;box-shadow:inset 0 0 0 1px var(--line-2);color:var(--up)}
+.ep__m{padding:4px 8px;box-shadow:inset 0 0 0 1px var(--line-2);color:var(--up)}   /* the method is code (14 px), not a 13 px caps label */
 .ep__p{display:inline-flex;align-items:center;min-height:44px;min-width:0}
 .ep__p code{overflow-wrap:anywhere}
 
@@ -28,10 +28,12 @@
   white-space:pre;tab-size:2;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;overscroll-behavior-y:auto;
   -webkit-overflow-scrolling:touch;max-width:100%}
 .cb__pre code{color:inherit}
+.cb__nw{white-space:nowrap}
 .cb__pre--wrap{white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:hidden}
 .cb__pre[data-more]{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent)}
 .cb__pre[data-more]:focus-visible{-webkit-mask-image:none;mask-image:none}
-@media (max-width:767px){.cb__pre{padding:16px}}
+/* phone: every block wraps its lines like the agent block (nothing cut mid-word, no sideways scroll); from 768 the examples fit (≤ 64 chars) */
+@media (max-width:767px){.cb__pre{padding:16px;white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:hidden}}
 
 /* before you build: four lines with hairlines */
 .ln{display:flex;flex-direction:column}

@@ -41,12 +41,12 @@
     <div class="dv__b stack gap-24" style="--cd:1/10">
       <p class="t-body c-2" data-s="dev.endpoints.note">All GET, all JSON, base URL https://hyduo.xyz. Rates are % per hour, times are unix seconds.</p>
       <ul class="ep">
-        <li class="ep__i" data-ep="dev.ep.state.desc"><div class="ep__h"><span class="t-label ep__m">GET</span><a class="ep__p lnk" href="/api/state" target="_blank" rel="noopener"><code class="c-1" translate="no">/api/state</code></a></div><p class="t-body c-2" data-s="dev.ep.state.desc">Everything at once: every pair with both funding rates and the gap, plus counts, exchange health and the token.</p></li>
-        <li class="ep__i" data-ep="dev.ep.alerts.desc"><div class="ep__h"><span class="t-label ep__m">GET</span><a class="ep__p lnk" href="/api/alerts" target="_blank" rel="noopener"><code class="c-1" translate="no">/api/alerts</code></a></div><p class="t-body c-2" data-s="dev.ep.alerts.desc">Alerts, newest first: all open ones and the latest closed ones from the last 7 days. Page back with before, before_id and limit (up to 500).</p></li>
-        <li class="ep__i" data-ep="dev.ep.pair.desc"><div class="ep__h"><span class="t-label ep__m">GET</span><span class="ep__p"><code class="c-1" translate="no">/api/pair/{key}</code></span></div><p class="t-body c-2" data-s="dev.ep.pair.desc">One market by its key, like BTC--BTC: the pair, its settled hours from the last day and up to 20 of its alerts.</p></li>
-        <li class="ep__i" data-ep="dev.ep.token.desc"><div class="ep__h"><span class="t-label ep__m">GET</span><a class="ep__p lnk" href="/api/token" target="_blank" rel="noopener"><code class="c-1" translate="no">/api/token</code></a></div><p class="t-body c-2" data-s="dev.ep.token.desc">The $HYDUO contract on Elysium, whether tiers are on, the tier thresholds and the price used to count them.</p></li>
-        <li class="ep__i" data-ep="dev.ep.config.desc"><div class="ep__h"><span class="t-label ep__m">GET</span><a class="ep__p lnk" href="/api/config" target="_blank" rel="noopener"><code class="c-1" translate="no">/api/config</code></a></div><p class="t-body c-2" data-s="dev.ep.config.desc">Site basics: brand, X account, ticker, Telegram bot and which features are on.</p></li>
-        <li class="ep__i" data-ep="dev.ep.health.desc"><div class="ep__h"><span class="t-label ep__m">GET</span><a class="ep__p lnk" href="/healthz" target="_blank" rel="noopener"><code class="c-1" translate="no">/healthz</code></a></div><p class="t-body c-2" data-s="dev.ep.health.desc">A quick check that the engine runs and both exchanges answer. Returns 503 if the engine has stopped.</p></li>
+        <li class="ep__i" data-ep="dev.ep.state.desc"><div class="ep__h"><code class="ep__m" translate="no">GET</code><a class="ep__p lnk" href="/api/state" target="_blank" rel="noopener"><code class="c-1" translate="no">/api/state</code></a></div><p class="t-body c-2" data-s="dev.ep.state.desc">Everything at once: every pair with both funding rates and the gap, plus counts, exchange health and the token.</p></li>
+        <li class="ep__i" data-ep="dev.ep.alerts.desc"><div class="ep__h"><code class="ep__m" translate="no">GET</code><a class="ep__p lnk" href="/api/alerts" target="_blank" rel="noopener"><code class="c-1" translate="no">/api/alerts</code></a></div><p class="t-body c-2" data-s="dev.ep.alerts.desc">Alerts, newest first: all open ones and the latest closed ones from the last 7 days. Page back with before, before_id and limit (up to 500).</p></li>
+        <li class="ep__i" data-ep="dev.ep.pair.desc"><div class="ep__h"><code class="ep__m" translate="no">GET</code><span class="ep__p"><code class="c-1" translate="no">/api/pair/{key}</code></span></div><p class="t-body c-2" data-s="dev.ep.pair.desc">One market by its key, like BTC--BTC: the pair, its settled hours from the last day and up to 20 of its alerts.</p></li>
+        <li class="ep__i" data-ep="dev.ep.token.desc"><div class="ep__h"><code class="ep__m" translate="no">GET</code><a class="ep__p lnk" href="/api/token" target="_blank" rel="noopener"><code class="c-1" translate="no">/api/token</code></a></div><p class="t-body c-2" data-s="dev.ep.token.desc">The $HYDUO contract on Elysium, whether tiers are on, the tier thresholds and the price used to count them.</p></li>
+        <li class="ep__i" data-ep="dev.ep.config.desc"><div class="ep__h"><code class="ep__m" translate="no">GET</code><a class="ep__p lnk" href="/api/config" target="_blank" rel="noopener"><code class="c-1" translate="no">/api/config</code></a></div><p class="t-body c-2" data-s="dev.ep.config.desc">Site basics: brand, X account, ticker, Telegram bot and which features are on.</p></li>
+        <li class="ep__i" data-ep="dev.ep.health.desc"><div class="ep__h"><code class="ep__m" translate="no">GET</code><a class="ep__p lnk" href="/healthz" target="_blank" rel="noopener"><code class="c-1" translate="no">/healthz</code></a></div><p class="t-body c-2" data-s="dev.ep.health.desc">A quick check that the engine runs and both exchanges answer. Returns 503 if the engine has stopped.</p></li>
       </ul>
     </div>
   </section>
@@ -63,20 +63,21 @@
         <div class="cb__w" data-cbw><pre class="cb__pre" id="cbJs" tabindex="0" aria-labelledby="cbJsC" translate="no"><code>const res = await fetch('https://hyduo.xyz/api/state');
 const { pairs } = await res.json();
 
-// the widest gap among markets with enough open interest and volume
+// the widest gap among liquid markets
 const best = pairs
   .filter((p) =&gt; p.liquid &amp;&amp; p.net != null)
   .sort((a, b) =&gt; b.net - a.net)[0];
 
 const asOf = new Date((best.as_of ?? best.read_at) * 1000);
 console.log(`${best.sym}: long ${best.long}, short ${best.short}`);
-console.log(`net ${best.net} % per hour, rates as of ${asOf.toISOString()}`);</code></pre></div>
+console.log(`net ${best.net} %/h as of ${asOf.toISOString()}`);</code></pre></div>
       </div>
       <div class="cb">
         <div class="cb__h"><p class="t-small" id="cbJsonC" data-s="dev.example.json">Response, trimmed to one pair</p></div>
         <div class="cb__w" data-cbw><pre class="cb__pre" id="cbJson" tabindex="0" aria-labelledby="cbJsonC" translate="no"><code>{ "at": 1795873478.58, "cycle": 276, "view": "free",
   "data_ok": true, "cycle_age_s": 8, "next_funding_s": 912,
-  "counts": { "pairs": 193, "liquid": 115, "hot": 3, "best_net": 0.0248336 },
+  "counts": { "pairs": 193, "liquid": 115, "hot": 3,
+              "best_net": 0.0248336 },
   "pairs": [
     { "key": "xyz_IREN--IREN", "sym": "IREN", "cls": "stock",
       "hl": { "name": "xyz:IREN", "f": -0.0139416, "px": 13.56,
@@ -86,8 +87,10 @@ console.log(`net ${best.net} % per hour, rates as of ${asOf.toISOString()}`);</c
       "long": "hl", "short": "lt",
       "net": 0.0143416, "fees_pct": 0.018, "payback_h": 1.26,
       "liquid": true, "hot": true,
-      "fresh": true, "read_at": 1795873470.2, "age_s": 10, "stale": false,
-      "delayed": true, "delay_s": 1800, "as_of": 1795871678.59 } ] }</code></pre></div>
+      "fresh": true, "read_at": 1795873470.2,
+      "age_s": 10, "stale": false,
+      "delayed": true, "delay_s": 1800,
+      "as_of": 1795871678.59 } ] }</code></pre></div>
       </div>
       <p class="t-body c-2" data-s="dev.example.note">The data refreshes every 30 seconds, so asking more often gets you nothing new.</p>
     </div>
@@ -103,22 +106,25 @@ console.log(`net ${best.net} % per hour, rates as of ${asOf.toISOString()}`);</c
 
 Endpoints:
 - /api/state: every pair. Read pairs[] for the funding gap on each market.
-- /api/pair/{key}: one market with its last 24 settled hours and its alerts. Keys look like BTC--BTC or xyz_IREN--IREN.
-- /api/alerts: open alerts and recent closed ones, newest first.
+- /api/pair/{key}: one market with its settled hours from the last day (23 or 24) and its alerts. Keys look like BTC--BTC or xyz_IREN--IREN.
+- /api/alerts: open alerts and recent closed ones, newest first. There the rates are f_hl and f_lt, not hl.f and lt.f.
 
 Fields on a pair:
 - key, sym: the market id and its ticker.
 - hl.f, lt.f: funding on Hyperliquid and on Lighter, % per hour. Plus means longs pay shorts.
 - net: the gap between the two rates, % per hour per leg, for the legs named in long and short.
 - long, short: which exchange to go long on and which to short (hl = Hyperliquid, lt = Lighter).
-- payback_h: hours of the current gap it takes to cover the trading fees on both legs.
+- payback_h: hours at this gap it takes to cover the trading fees on both legs.
+- liquid: true when both exchanges have $100k+ open interest and $100k+ 24 h volume. Alerts fire only on these.
+- read_at: unix time of the last read; prices, open interest and volume are from then.
 - hl.px, lt.px, hl.oi, lt.oi, hl.vol, lt.vol: price, open interest and 24 h volume in $ on each exchange.
-- delayed, as_of: without sign-in the rates, gaps and alerts are delayed. as_of is the unix time the rates are from: 5 min behind for crypto, 30 min behind for stocks, commodities, indices and FX. Prices, open interest and volume are live.
+- delayed, as_of: without sign-in the rates and everything built on them (net, long, short, payback_h, alerts) are delayed. as_of is the unix time the rates are from: 5 min behind for crypto, 30 min behind for stocks, commodities, indices and FX. Prices, open interest and volume are live.
 
 Rules:
-- Ask at most once every 10 to 30 seconds. The data refreshes every 30 seconds.
-- Always say how old the rates are, using as_of.
-- Funding resets every hour and can flip. Trades happen on Hyperliquid and Lighter.
+- Ask at most once every 30 seconds, and never faster than every 10. The data refreshes every 30 seconds.
+- Always tell the user how old the rates are, using as_of.
+- Quote rates as % per hour, as given. Funding resets every hour and can flip.
+- This API only reads data and can't place trades. Trades happen on Hyperliquid and Lighter.
 - This is data, not financial advice.</pre></div>
       </div>
     </div>
@@ -127,8 +133,8 @@ Rules:
   <section class="g dv" id="limits" aria-labelledby="dvLmH">
     <div class="dv__h" style="--cd:1/13"><h2 class="t-h2" id="dvLmH" data-s="dev.limits.title">Before you build</h2></div>
     <ul class="dv__b ln" style="--cd:1/10">
-      <li class="ln__i" data-ln="dev.limits.1"><p class="t-body c-1" data-s="dev.limits.1">Fair use: one request every 30 s is plenty, and never more than one every 10 s. There's no hard limit, so please keep it polite.</p></li>
-      <li class="ln__i" data-ln="dev.limits.2"><p class="t-body c-1" data-s="dev.limits.2">Rates, gaps and alerts are 5 min behind for crypto and 30 min behind for stocks, commodities, indices and FX. Prices, open interest and volume are live. Real‑time gaps are for Holders signed in on the site.</p></li>
+      <li class="ln__i" data-ln="dev.limits.1"><p class="t-body c-1" data-s="dev.limits.1">Fair use: one request every 30 s is plenty, and never more than one every 10 s. There's no hard limit, so please keep it polite.</p></li>
+      <li class="ln__i" data-ln="dev.limits.2"><p class="t-body c-1" data-s="dev.limits.2">Rates, gaps and alerts are 5 min behind for crypto and 30 min behind for stocks, commodities, indices and FX. Prices, open interest and volume are live. Real‑time gaps are for Holders signed in on the site.</p></li>
       <li class="ln__i" data-ln="dev.limits.3"><p class="t-body c-1" data-s="dev.limits.3">The data comes as is, with no uptime promise, and it's not financial advice. Trades happen on Hyperliquid and Lighter, never through this API.</p></li>
       <li class="ln__i" data-ln="dev.cors"><p class="t-body c-1" data-s="dev.cors">Made for servers, bots and AI agents. Browsers on other sites can't read it, so call it from your backend.</p></li>
     </ul>
@@ -142,46 +148,46 @@ Rules:
       <dl class="fd">
         <div class="fd__i" data-ctx="row" data-fd="dev.field.key"><dt class="fd__n"><code class="c-1" translate="no">key</code></dt><dd class="t-body c-2" data-s="dev.field.key">Market id, like BTC--BTC or xyz_IREN--IREN. Use it in /api/pair/{key}.</dd></div>
         <div class="fd__i" data-ctx="row" data-fd="dev.field.sym"><dt class="fd__n"><code class="c-1" translate="no">sym</code></dt><dd class="t-body c-2" data-s="dev.field.sym" data-mk="BTC IREN">The ticker, like BTC or IREN.</dd></div>
-        <div class="fd__i" data-ctx="row" data-fd="dev.field.cls" data-fb><dt class="fd__n"><code class="c-1" translate="no">cls</code></dt><dd class="t-body c-2" data-s="dev.field.cls">Market class: crypto, stock, commodity or fx (indices and currencies). Without sign-in, crypto is 5 min behind and the rest 30 min.</dd></div>
+        <div class="fd__i" data-ctx="row" data-fd="dev.field.cls"><dt class="fd__n"><code class="c-1" translate="no">cls</code></dt><dd class="t-body c-2" data-s="dev.field.cls">Market class: crypto, stock, commodity or fx (indices and currencies). Without sign-in, crypto is 5 min behind and the rest 30 min.</dd></div>
         <div class="fd__i" data-ctx="row" data-fd="dev.field.hl.f"><dt class="fd__n"><code class="c-1" translate="no">hl.f</code></dt><dd class="t-body c-2" data-s="dev.field.hl.f">Funding on Hyperliquid, % per hour. Plus means longs pay shorts.</dd></div>
         <div class="fd__i" data-ctx="row" data-fd="dev.field.lt.f"><dt class="fd__n"><code class="c-1" translate="no">lt.f</code></dt><dd class="t-body c-2" data-s="dev.field.lt.f">Funding on Lighter, % per hour.</dd></div>
         <div class="fd__i" data-ctx="row" data-fd="dev.field.net"><dt class="fd__n"><code class="c-1" translate="no">net</code></dt><dd class="t-body c-2" data-s="dev.field.net">The gap between the two rates, % per hour per leg, for the legs named in long and short.</dd></div>
         <div class="fd__i" data-ctx="row" data-fd="dev.field.long"><dt class="fd__n"><code class="c-1" translate="no">long</code></dt><dd class="t-body c-2" data-s="dev.field.long">Where to go long: hl (Hyperliquid) or lt (Lighter).</dd></div>
         <div class="fd__i" data-ctx="row" data-fd="dev.field.short"><dt class="fd__n"><code class="c-1" translate="no">short</code></dt><dd class="t-body c-2" data-s="dev.field.short">Where to go short: hl or lt.</dd></div>
-        <div class="fd__i" data-ctx="row" data-fd="dev.field.fees_pct" data-fb><dt class="fd__n"><code class="c-1" translate="no">fees_pct</code></dt><dd class="t-body c-2" data-s="dev.field.fees_pct">Taker fees to open and close both legs, in % of one leg's size.</dd></div>
+        <div class="fd__i" data-ctx="row" data-fd="dev.field.fees_pct"><dt class="fd__n"><code class="c-1" translate="no">fees_pct</code></dt><dd class="t-body c-2" data-s="dev.field.fees_pct">Taker fees to open and close both legs, in % of one leg's size.</dd></div>
         <div class="fd__i" data-ctx="row" data-fd="dev.field.payback_h"><dt class="fd__n"><code class="c-1" translate="no">payback_h</code></dt><dd class="t-body c-2" data-s="dev.field.payback_h">Hours at this gap it takes to cover the trading fees on both legs, in and out. null when the gap is zero or below.</dd></div>
-        <div class="fd__i" data-ctx="row" data-fd="dev.field.liquid" data-fb><dt class="fd__n"><code class="c-1" translate="no">liquid</code></dt><dd class="t-body c-2" data-s="dev.field.liquid">true when both exchanges have at least $100k of open interest and $100k of 24 h volume. Alerts fire only on these.</dd></div>
-        <div class="fd__i" data-ctx="row" data-fd="dev.field.hot" data-fb><dt class="fd__n"><code class="c-1" translate="no">hot</code></dt><dd class="t-body c-2" data-s="dev.field.hot">true when the gap is at least 0.005% per hour and covers the fees within 12 hours.</dd></div>
+        <div class="fd__i" data-ctx="row" data-fd="dev.field.liquid"><dt class="fd__n"><code class="c-1" translate="no">liquid</code></dt><dd class="t-body c-2" data-s="dev.field.liquid">true when both exchanges have at least $100k of open interest and $100k of 24 h volume. Alerts fire only on these.</dd></div>
+        <div class="fd__i" data-ctx="row" data-fd="dev.field.hot"><dt class="fd__n"><code class="c-1" translate="no">hot</code></dt><dd class="t-body c-2" data-s="dev.field.hot">true when the gap is at least 0.005% per hour and covers the fees within 12 hours.</dd></div>
         <div class="fd__i" data-ctx="row" data-fd="dev.field.px"><dt class="fd__n"><code class="c-1" translate="no">hl.px, lt.px</code></dt><dd class="t-body c-2" data-s="dev.field.px">Price on each exchange (hl.px, lt.px). Live.</dd></div>
         <div class="fd__i" data-ctx="row" data-fd="dev.field.oi"><dt class="fd__n"><code class="c-1" translate="no">hl.oi, lt.oi</code></dt><dd class="t-body c-2" data-s="dev.field.oi">Open interest in $ on each exchange. Live.</dd></div>
-        <div class="fd__i" data-ctx="row" data-fd="dev.field.vol"><dt class="fd__n"><code class="c-1" translate="no">hl.vol, lt.vol</code></dt><dd class="t-body c-2" data-s="dev.field.vol">24 h volume in $ on each exchange. Live.</dd></div>
-        <div class="fd__i" data-ctx="row" data-fd="dev.field.read_at" data-fb><dt class="fd__n"><code class="c-1" translate="no">read_at</code></dt><dd class="t-body c-2" data-s="dev.field.read_at">Unix time both exchanges were last read. Prices, open interest and volume are from then.</dd></div>
+        <div class="fd__i" data-ctx="row" data-fd="dev.field.vol"><dt class="fd__n"><code class="c-1" translate="no">hl.vol, lt.vol</code></dt><dd class="t-body c-2" data-s="dev.field.vol">24 h volume in $ on each exchange. Live.</dd></div>
+        <div class="fd__i" data-ctx="row" data-fd="dev.field.read_at"><dt class="fd__n"><code class="c-1" translate="no">read_at</code></dt><dd class="t-body c-2" data-s="dev.field.read_at">Unix time both exchanges were last read. Prices, open interest and volume are from then.</dd></div>
         <div class="fd__i" data-ctx="row" data-fd="dev.field.delayed"><dt class="fd__n"><code class="c-1" translate="no">delayed</code></dt><dd class="t-body c-2" data-s="dev.field.delayed">true unless you're signed in on the site as a Holder or Whale.</dd></div>
-        <div class="fd__i" data-ctx="row" data-fd="dev.field.delay_s" data-fb><dt class="fd__n"><code class="c-1" translate="no">delay_s</code></dt><dd class="t-body c-2" data-s="dev.field.delay_s">How far behind the rates are, in seconds: 300 for crypto, 1800 for the rest.</dd></div>
+        <div class="fd__i" data-ctx="row" data-fd="dev.field.delay_s"><dt class="fd__n"><code class="c-1" translate="no">delay_s</code></dt><dd class="t-body c-2" data-s="dev.field.delay_s">How far behind the rates are, in seconds: 300 for crypto, 1800 for the rest.</dd></div>
         <div class="fd__i" data-ctx="row" data-fd="dev.field.as_of"><dt class="fd__n"><code class="c-1" translate="no">as_of</code></dt><dd class="t-body c-2" data-s="dev.field.as_of">Unix time the delayed rates are from.</dd></div>
-        <div class="fd__i" data-ctx="row" data-fd="dev.field.age_s" data-fb><dt class="fd__n"><code class="c-1" translate="no">age_s, stale</code></dt><dd class="t-body c-2" data-s="dev.field.age_s">Seconds since read_at. stale is true when that read is over 90 s old or missed an exchange.</dd></div>
+        <div class="fd__i" data-ctx="row" data-fd="dev.field.age_s"><dt class="fd__n"><code class="c-1" translate="no">age_s, stale</code></dt><dd class="t-body c-2" data-s="dev.field.age_s">Seconds since read_at. stale is true when that read is over 90 s old or missed an exchange.</dd></div>
       </dl>
       </div>
       <div class="fdg" data-fg>
-        <div class="fdg__h stack gap-8"><h3 class="t-h3 c-1" data-s="dev.fields.alert.title">An alert</h3><p class="t-body c-2" data-s="dev.fields.alert.where">In /api/alerts and in alerts[] of /api/pair/{key}. The rates are named f_hl and f_lt here, not hl.f and lt.f.</p></div>
+        <div class="fdg__h stack gap-8"><h3 class="t-h3 c-1" data-s="dev.fields.alert.title">An alert</h3><p class="t-body c-2" data-s="dev.fields.alert.where">In /api/alerts and in alerts[] of /api/pair/{key}. Here the rates are f_hl and f_lt, not hl.f and lt.f.</p></div>
       <dl class="fd">
-        <div class="fd__i" data-ctx="row" data-fd="dev.field.alert.id" data-fb><dt class="fd__n"><code class="c-1" translate="no">id</code></dt><dd class="t-body c-2" data-s="dev.field.alert.id">Alert id. To page back, pass the last closed alert's fired_at as before and its id as before_id.</dd></div>
-        <div class="fd__i" data-ctx="row" data-fd="dev.field.alert.same" data-fb><dt class="fd__n"><code class="c-1" translate="no">key, sym, cls, long, short</code></dt><dd class="t-body c-2" data-s="dev.field.alert.same">Same as on a pair.</dd></div>
-        <div class="fd__i" data-ctx="row" data-fd="dev.field.alert.names" data-fb><dt class="fd__n"><code class="c-1" translate="no">hl_name, hl_venue, lt_sym</code></dt><dd class="t-body c-2" data-s="dev.field.alert.names">The market's name on Hyperliquid, the Hyperliquid dex it trades on, and its name on Lighter.</dd></div>
-        <div class="fd__i" data-ctx="row" data-fd="dev.field.alert.rates" data-fb><dt class="fd__n"><code class="c-1" translate="no">f_hl, f_lt, net</code></dt><dd class="t-body c-2" data-s="dev.field.alert.rates">Funding on each exchange and the gap when the alert fired, % per hour.</dd></div>
-        <div class="fd__i" data-ctx="row" data-fd="dev.field.alert.payback" data-fb><dt class="fd__n"><code class="c-1" translate="no">payback_h, fees_pct</code></dt><dd class="t-body c-2" data-s="dev.field.alert.payback">As on a pair, at the moment it fired.</dd></div>
-        <div class="fd__i" data-ctx="row" data-fd="dev.field.alert.times" data-fb><dt class="fd__n"><code class="c-1" translate="no">fired_at, ended_at</code></dt><dd class="t-body c-2" data-s="dev.field.alert.times">Unix time it fired and ended. ended_at is null while it's open.</dd></div>
-        <div class="fd__i" data-ctx="row" data-fd="dev.field.alert.end_reason" data-fb><dt class="fd__n"><code class="c-1" translate="no">end_reason</code></dt><dd class="t-body c-2" data-s="dev.field.alert.end_reason">faded: the gap stayed under half the alert level. flipped: it turned the other way. market gone or not matched: the two markets stopped pairing. null while open.</dd></div>
-        <div class="fd__i" data-ctx="row" data-fd="dev.field.alert.peak_net" data-fb><dt class="fd__n"><code class="c-1" translate="no">peak_net</code></dt><dd class="t-body c-2" data-s="dev.field.alert.peak_net">The widest gap while it was open, % per hour.</dd></div>
-        <div class="fd__i" data-ctx="row" data-fd="dev.field.alert.delay_s" data-fb><dt class="fd__n"><code class="c-1" translate="no">delay_s</code></dt><dd class="t-body c-2" data-s="dev.field.alert.delay_s">How long after it fired the alert shows up without sign-in, in seconds.</dd></div>
+        <div class="fd__i" data-ctx="row" data-fd="dev.field.alert.id"><dt class="fd__n"><code class="c-1" translate="no">id</code></dt><dd class="t-body c-2" data-s="dev.field.alert.id">Alert id. To page back, pass the last closed alert's fired_at as before and its id as before_id.</dd></div>
+        <div class="fd__i" data-ctx="row" data-fd="dev.field.alert.same"><dt class="fd__n"><code class="c-1" translate="no">key, sym, cls, long, short</code></dt><dd class="t-body c-2" data-s="dev.field.alert.same">Same as on a pair.</dd></div>
+        <div class="fd__i" data-ctx="row" data-fd="dev.field.alert.names"><dt class="fd__n"><code class="c-1" translate="no">hl_name, hl_venue, lt_sym</code></dt><dd class="t-body c-2" data-s="dev.field.alert.names">The market's name on Hyperliquid, the Hyperliquid dex it trades on, and its name on Lighter.</dd></div>
+        <div class="fd__i" data-ctx="row" data-fd="dev.field.alert.rates"><dt class="fd__n"><code class="c-1" translate="no">f_hl, f_lt, net</code></dt><dd class="t-body c-2" data-s="dev.field.alert.rates">Funding on each exchange and the gap when the alert fired, % per hour.</dd></div>
+        <div class="fd__i" data-ctx="row" data-fd="dev.field.alert.payback"><dt class="fd__n"><code class="c-1" translate="no">payback_h, fees_pct</code></dt><dd class="t-body c-2" data-s="dev.field.alert.payback">As on a pair, at the moment it fired.</dd></div>
+        <div class="fd__i" data-ctx="row" data-fd="dev.field.alert.times"><dt class="fd__n"><code class="c-1" translate="no">fired_at, ended_at</code></dt><dd class="t-body c-2" data-s="dev.field.alert.times">Unix time it fired and ended. ended_at is null while it's open.</dd></div>
+        <div class="fd__i" data-ctx="row" data-fd="dev.field.alert.end_reason"><dt class="fd__n"><code class="c-1" translate="no">end_reason</code></dt><dd class="t-body c-2" data-s="dev.field.alert.end_reason">faded: the gap stayed under half the alert level. flipped: it turned the other way. market gone or not matched: the two markets stopped pairing. null while open.</dd></div>
+        <div class="fd__i" data-ctx="row" data-fd="dev.field.alert.peak_net"><dt class="fd__n"><code class="c-1" translate="no">peak_net</code></dt><dd class="t-body c-2" data-s="dev.field.alert.peak_net">The widest gap while it was open, % per hour.</dd></div>
+        <div class="fd__i" data-ctx="row" data-fd="dev.field.alert.delay_s"><dt class="fd__n"><code class="c-1" translate="no">delay_s</code></dt><dd class="t-body c-2" data-s="dev.field.alert.delay_s">How long after it fired the alert shows up without sign-in, in seconds.</dd></div>
       </dl>
       </div>
       <div class="fdg" data-fg>
-        <div class="fdg__h stack gap-8"><h3 class="t-h3 c-1" data-s="dev.fields.hour.title">A settled hour</h3><p class="t-body c-2" data-s="dev.fields.hour.where">In hours[] of /api/pair/{key}, oldest first. The newest hour can come in up to an hour late, so there are 23 or 24.</p></div>
+        <div class="fdg__h stack gap-8"><h3 class="t-h3 c-1" data-s="dev.fields.hour.title">A settled hour</h3><p class="t-body c-2" data-s="dev.fields.hour.where">In hours[] of /api/pair/{key}, oldest first. The newest hour can land up to an hour late, so there are 23 or 24.</p></div>
       <dl class="fd">
-        <div class="fd__i" data-ctx="row" data-fd="dev.field.hour.ts" data-fb><dt class="fd__n"><code class="c-1" translate="no">ts</code></dt><dd class="t-body c-2" data-s="dev.field.hour.ts">Unix time of the hour mark the funding was paid at.</dd></div>
-        <div class="fd__i" data-ctx="row" data-fd="dev.field.hour.f" data-fb><dt class="fd__n"><code class="c-1" translate="no">f_hl, f_lt</code></dt><dd class="t-body c-2" data-s="dev.field.hour.f">The rate each exchange settled for that hour, % per hour.</dd></div>
-        <div class="fd__i" data-ctx="row" data-fd="dev.field.hour.net" data-fb><dt class="fd__n"><code class="c-1" translate="no">net</code></dt><dd class="t-body c-2" data-s="dev.field.hour.net">That hour's gap for the pair's current long and short. Below zero, the hour went against the trade.</dd></div>
+        <div class="fd__i" data-ctx="row" data-fd="dev.field.hour.ts"><dt class="fd__n"><code class="c-1" translate="no">ts</code></dt><dd class="t-body c-2" data-s="dev.field.hour.ts">Unix time of the hour mark the funding was paid at.</dd></div>
+        <div class="fd__i" data-ctx="row" data-fd="dev.field.hour.f"><dt class="fd__n"><code class="c-1" translate="no">f_hl, f_lt</code></dt><dd class="t-body c-2" data-s="dev.field.hour.f">The rate each exchange settled for that hour, % per hour.</dd></div>
+        <div class="fd__i" data-ctx="row" data-fd="dev.field.hour.net"><dt class="fd__n"><code class="c-1" translate="no">net</code></dt><dd class="t-body c-2" data-s="dev.field.hour.net">That hour's gap for the pair's current long and short. Below zero, the hour went against the trade.</dd></div>
       </dl>
       </div>
     </div>
