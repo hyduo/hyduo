@@ -1037,6 +1037,8 @@
   "roadmap.live.7": "Open source: the code is public on GitHub under the MIT license.",
   "roadmap.live.8": "Ask AI: five models explain a gap in plain words, from the numbers on the page.",
   "roadmap.live.9": "Open API: every gap as JSON, no sign-in and no key.",
+  "roadmap.live.10": "Keys on a leash: your Lighter key trades only your Hyduo markets, 30 days at a time.",
+  "roadmap.live.11": "Delisting guard: a warning, no new alerts and Telegram pings before a delist or settlement.",
   "roadmap.next.title": "Next",
   "roadmap.next.1.title": "More HIP‑3 markets",
   "roadmap.next.1.body": "Markets from more HIP‑3 deployers on Hyperliquid, each added after a check.",
