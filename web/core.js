@@ -588,7 +588,7 @@
       ${gated ? `<div class="tk__gate stack gap-16"><div class="tk__gh">${ic('lock')}<div class="stack gap-8"><span class="t-ui">${esc(gateShort())}</span>
           <p class="t-small">${esc(S('app.open.manual', 'Open each leg on its exchange: long on {long_venue}, short on {short_venue}, {size} each.', { long_venue: VN[long], short_venue: VN[short], size: money(sz) }))}</p></div></div>
           <div class="row gap-12 tk__manual">${['hl', 'lt'].map((v) => `<a class="btn btn--secondary" data-btn="secondary" href="${p ? tradeUrl(v, p) : '#'}" target="_blank" rel="noopener" aria-label="${esc(S('app.alerts.link.' + v, v === 'hl' ? 'See it on Hyperliquid' : 'See it on Lighter'))}">${venue(v, 1)}<span>${esc(VN[v])}</span></a>`).join('')}</div>
-          ${fold ? '' : `<a class="t-ui lnk" href="/token">${esc(S('app.tier.cta', 'See tiers'))}<span class="ar" aria-hidden="true">→</span></a>`}</div>`
+          <a class="t-ui lnk${fold ? ' tk__tiers' : ''}" href="/token">${esc(S('app.tier.cta', 'See tiers'))}<span class="ar" aria-hidden="true">→</span></a></div>`
         : `<button class="btn btn--primary btn--block" type="button" data-btn="primary" data-tkgo ${p && gap && !o.closed ? '' : 'disabled'}>${esc(S('app2.steps.cta', 'Open both legs'))}</button>
           <div class="tk__note"><span class="t-small">${esc(S('app.trade.fallback', 'If the second leg fails, the first closes right away.'))}</span>${gateOpen() ? hbIn('whale') : ''}</div>`}
 
