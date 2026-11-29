@@ -187,7 +187,7 @@
       ${shortOf.length ? `<div class="banner banner--dn"><span class="t-body">${esc(S('app.trade.margin_short', 'Not enough margin on {venue}: {need} needed, {avail} available.', { venue: VN[shortOf[0]], need: usd(need), avail: usd(fm[shortOf[0]]) }))} ${esc(S('app.errors.margin', '', { venue: VN[shortOf[0]] }).split('. ').slice(1).join('. '))}</span></div>` : ''}
       ${reasons ? `<ul class="rsn">${reasons}</ul>` : ''}${warns ? `<ul class="rsn">${warns}</ul>` : ''}
       <p class="t-small">${esc(S('app.trade.fallback', ''))} ${esc(S('app.open.risk', ''))}</p>
-      ${ONE(`<button class="btn btn--primary btn--block" type="button" data-btn="primary" data-go ${pf.ok ? '' : 'disabled'}>${esc(S('app.open.confirm', 'Open both legs'))}</button>`)}<p class="t-small" id="trMsg" role="status"></p>`);
+      ${ONE(`<button class="btn btn--primary btn--block" type="button" data-btn="primary" data-go ${pf.ok && !shortOf.length ? '' : 'disabled'}>${esc(S('app.open.confirm', 'Open both legs'))}</button>`)}<p class="t-small" id="trMsg" role="status"></p>`);
     const go = $('#dlg [data-go]');
     if (!go || !pf.ok) return;
     go.addEventListener('click', async () => {

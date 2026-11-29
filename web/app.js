@@ -990,7 +990,10 @@
     if (open) return;
     const p = POS[+r.dataset.idx]; if (!p) return;
     const res = result(p), L = p.hl.side === 'long' ? 'hl' : 'lt', Sx = PX.other(L);
-    const legLine = (v) => { const g = p[v], d = g.liq_dist_pct; const dc = d != null && isFinite(+d) ? (Math.abs(+d) < 5 ? ' c-dn' : Math.abs(+d) < 10 ? ' c-warn' : '') : ''; return `<div class="legline"><div class="row">${tag(g.side)}${PX.vname(v)}</div><span class="t-small${dc}">${g.liq ? esc(S('app.positions.liq_line', 'Liquidation price {price} · {pct}% away', { price: '$' + (+g.liq).toPrecision(5).replace(/\.?0+$/, ''), pct: d != null ? Math.abs(+d).toFixed(1) : '—' })) : '—'}</span></div>`; };
+    // a liquidation price keeps its integer zeros ($41,000, never «$41»); 5 significant digits, trailing zeros trimmed only after the point
+    const liqFmt = (x) => { x = +x; if (!isFinite(x)) return '—'; if (Math.abs(x) >= 1000) return x.toLocaleString('en-US', { maximumFractionDigits: 2 });
+      let t = x.toPrecision(5); if (/e/i.test(t)) t = String(x); return t.includes('.') ? t.replace(/0+$/, '').replace(/\.$/, '') : t; };
+    const legLine = (v) => { const g = p[v], d = g.liq_dist_pct; const dc = d != null && isFinite(+d) ? (Math.abs(+d) < 5 ? ' c-dn' : Math.abs(+d) < 10 ? ' c-warn' : '') : ''; return `<div class="legline"><div class="row">${tag(g.side)}${PX.vname(v)}</div><span class="t-small${dc}">${g.liq ? esc(S('app.positions.liq_line', 'Liquidation price {price} · {pct}% away', { price: '$' + liqFmt(g.liq), pct: d != null ? Math.abs(+d).toFixed(1) : '—' })) : '—'}</span></div>`; };
     const hrsEst = (p.hours_est || []).slice(-24).reverse();
     const tr = document.createElement('tr'); tr.className = 'xrow';
     tr.innerHTML = `<td colspan="${r.children.length}"><div class="pexp">
