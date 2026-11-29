@@ -268,6 +268,8 @@
     let OCm; try { OCm = await load(); } catch { return show(H(p, title), manualLinks(p)); }
     if (!(await ensureSetup(p, title))) return;
     const pair = await ocPair(p);
+    // h8: a pair that is no longer live has no Lighter market id; one-click reads +null as market 0 and would close a different position — close it on the exchanges instead
+    if (pair.lt.id == null) return show(H(p, title), `${P(S('pair.missing', ''))}${manualLinks(p)}`);
     const L = p.long || (p.hl && p.hl.side === 'long' ? 'hl' : 'lt'), Sx = L === 'hl' ? 'lt' : 'hl';
     const body = single ? S('app.positions.single_line', '', { venue: vname(single) })
       : S('app.positions.close.body', 'Both legs close at market on {long_venue} and {short_venue}.', { long_venue: vname(L), short_venue: vname(Sx) });
@@ -339,6 +341,7 @@
     const st = await OCm.status(W.state().address).catch(() => ({ ready: false }));
     if (!st.ready) return { ok: false, code: 'setup' };
     const pair = await ocPair(p);
+    if (pair.lt.id == null) return { ok: false, code: 'closed', text: S('pair.missing', '') };   // h8: never a one-click close without the Lighter market id
     let r; try { r = await exclusive(() => OCm.closeBoth(pair)); } catch (e) { r = { ok: false, code: e.code || 'unknown', reason: e.message }; }
     if (r && !r.ok && r.code !== 'other-tab' && r.code !== 'busy') {
       const bad = r.hl && r.hl.ok === false ? r.hl : r.lt && r.lt.ok === false ? r.lt : null;
