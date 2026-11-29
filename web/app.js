@@ -18,7 +18,7 @@
   // While it is set no row is called «Not hedged» and no one-leg close is offered: a missing leg may just be a venue that didn't answer.
   let POS_PART = null;
   let poShown = 50;
-  let pairsCls = 'all', pairsQ = '', pairsLiquid = true, pairsAll = false, pairSel = null;
+  let pairsCls = 'all', pairsQ = '', pairsLiquid = true, pairsAll = false, pairSel = null, pairsFollow = false;
   const params = new URLSearchParams(location.search);
   const narrow = () => innerWidth < 768;
   const roomy = () => ($('#main') ? $('#main').clientWidth : innerWidth) >= 900;
@@ -35,9 +35,15 @@
   const tier = () => (ME && ME.tier) || 'free';
   const byKey = () => (ST ? Object.fromEntries(ST.pairs.map((p) => [p.key, p])) : {});
   const hb = (t) => PX.hbIn(t);
+  // a market name breaks after its deployer prefix («XYZ100:» / «NVDA»), never inside a word
+  const lbw = (m) => label(m).replace(':', ':<wbr>');
   const sizeTxt = () => money(size());
   const sizeSet = () => signedIn() && !!(PRESETS && PRESETS.length && PRESETS.some((p) => p.saved || (+p.size_usd && (+p.size_usd !== 1000 || p.name !== 'Main' || +p.leverage !== 2))));
   const steadyTxt = PX.steadyTxt;
+  // the board's same-side bar: 24 hours as 2 px ticks with 1 px between them (71 px drawn 1:1 — no blurred sub-pixel ticks)
+  const stBar = (sb, n = 24) => { const h = Math.min(n, +sb.hours || 0), held = Math.min(h, +sb.held || 0); let r = '';
+    for (let i = 0; i < n; i++) r += `<rect x="${i * 3}" y="0" width="2" height="16"${i < held ? ' class="on"' : ''}${i >= h ? ' opacity=".35"' : ''}/>`;
+    return `<svg class="steady" viewBox="0 0 ${n * 3 - 1} 16" preserveAspectRatio="none" data-chart role="img" aria-label="${esc(S('steady.full', 'Same side: {held} of the last {hours} h', { held, hours: h }))}">${r}</svg>`; };
   const nb = (t) => String(t).replace(/(\d)\s(h|s|min|%)(?=\b|$|\s)/g, '$1 $2').replace(/\s(ago|gap)\b/g, ' $1').replace(/(\d%?)\s\/\s(h)\b/g, '$1 / $2');
   const put = (el, html) => { if (el && el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; } };
   // live board rows: when the same rows come back (same ids, same order) only the cells that changed are rewritten — the row and cell
@@ -172,7 +178,7 @@
       POS_ERR = bad.length ? { venues: bad } : null;
       POS_PART = bad.length ? bad : null;
     } catch (e) {
-      if (e && e.status === 429) { const ra = Math.max(5, +(e.body && e.body.retry_after) || 30); setTimeout(() => { if (signedIn()) loadPositions(); }, ra * 1000); if (!POS) POS_ERR = { venues: [], busy: ra }; fillPositions(); return; }
+      if (e && e.status === 429) { const ra = Math.max(5, +(e.body && e.body.retry_after) || 30); setTimeout(() => { if (signedIn()) loadPositions(); }, ra * 1000); if (!POS) POS_ERR = { venues: [], busy: ra, until: Date.now() + ra * 1000 }; fillPositions(); return; }
       if (e && e.status === 503) { setTimeout(() => { if (signedIn()) loadPositions(); }, 15e3); }
       if (e && (e.status === 404 || e.status === 501)) { POS = POS || []; POS_ERR = null; POS_PART = null; }
       else { POS_ERR = { venues: [] }; POS_PART = ['?']; }
@@ -191,7 +197,7 @@
   async function loadTg() {
     if (!signedIn()) return;
     try { TGS = await W.call('/api/me/telegram'); } catch { TGS = ME && ME.telegram ? ME.telegram : null; }
-    fillTelegram(); fillStrips();
+    fillTelegram(); fillStrips(); tgCard();
   }
 
   // ---- top bar, side menu, tab bar ----------------------------------------------------------------------------------------------------
@@ -251,7 +257,7 @@
     const nx = ME && ME.next && ME.next.need_usd != null ? ME.next : up ? { tier: up, need_usd: Math.max(0, (tu[up] || 0) - have) } : null;
     const goal = nx ? tu[nx.tier] || 0 : 0;
     const w = nx ? (goal ? Math.max(0, Math.min(1, have / goal)) : 0) : 1;
-    return `<div class="tcard" data-ctx="card"><div class="tcard__h">${PX.tokenIcon('card')}<span class="t-small c-2">${esc(S('app.tier.label', 'Tier · by $HYDUO held'))}</span></div>${PX.chipFor(tr)}<span class="t-small">${esc(S('app.tier.value', '{value} held at the 7-day average', { value: val }))}</span>
+    return `<div class="tcard" data-ctx="card"><div class="tcard__h">${PX.tokenIcon('card')}<span class="t-small c-2">${esc(S('app.tier.label', 'Tier · by $HYDUO held'))}</span></div>${PX.chipFor(tr)}${signedIn() ? `<span class="t-small">${esc(S('app.tier.value', '{value} held at the 7-day average', { value: val }))}</span>` : ''}
       ${w > 0 ? `<span class="pbarx" data-chart role="img" aria-label="${esc(nx ? S('app.tier.to_next', '{need} to {tier}', { need: usd(nx.need_usd), tier: PX.TIER_NAME[nx.tier] || '' }) : S('app.tier.top', "You're on the top tier."))}"><i style="transform:scaleX(${w.toFixed(3)})"></i></span>` : ''}
       <span class="t-small">${esc(nx ? S('app.tier.to_next', '{need} to {tier} →', { need: usd(nx.need_usd), tier: PX.TIER_NAME[nx.tier] || '' }) : S('app.tier.top', "You're on the top tier."))}</span>${btn}</div>`;
   }
@@ -292,8 +298,9 @@
     // the line keeps its room while the counts are still on the way (an empty line would move the page when they land)
     if (!line.trim()) line = '\u00a0';
     if ($('#sub').textContent !== line) $('#sub').textContent = line;
-    // phones, All markets: no description line (it explains Liquid only, which lives in the Filters sheet with its own help line)
-    const subOff = view === 'pairs' && narrow(); if ($('#sub').hidden !== subOff) $('#sub').hidden = subOff;
+    // phones, the boards: no description / counts line (All markets: Liquid only lives in the Filters sheet with its help line; Live gaps:
+    // the board says the counts itself — the tab and «Open · N»), so four cards fit above the trade bar. «Starting up» still shows there.
+    const subOff = boardView() && narrow() && !(view === 'alerts' && !ST && WARM); if ($('#sub').hidden !== subOff) $('#sub').hidden = subOff;
     freshPill();
   }
   const boardView = () => view === 'alerts' || view === 'pairs';
@@ -359,7 +366,7 @@
     } else if (view === 'positions') {
       el.innerHTML = `<section class="auto" id="auto" hidden></section><div id="poWrap" class="stack gap-32"></div>`; $('#rail').innerHTML = ''; fillAuto(); fillPositions();
     } else if (view === 'presets') {
-      el.innerHTML = `<section class="boardp" id="prCase"><div id="prBody"></div></section><section class="rblock"><div class="rblock__h"><h2 class="t-h3">${esc(S('app.presets.live_title', 'Open on this preset now'))}</h2><span class="t-small">${esc(signedIn() ? S('app.presets.main_note', '') : S('app.presets.main_note_public', 'Sign in and this becomes your main preset for alerts and Telegram.'))}</span></div><div class="rbox rbox--4"><table class="tbl tbl--fixed" data-table data-live id="prLive"></table></div></section>`;
+      el.innerHTML = `<section class="boardp" id="prCase"><div id="prBody"></div></section><section class="rblock"><div class="rblock__h"><h2 class="t-h3">${esc(S('app.presets.live_title', 'Open on this preset now'))}</h2><span class="t-small">${esc(signedIn() ? S('app.presets.main_note', '') : S('app.presets.main_note_public', 'Sign in and this becomes your main preset for alerts and Telegram.'))}</span></div><div class="rbox rbox--4"><table class="tbl tbl--fixed" data-table data-live id="prLive"></table></div><span class="t-small" id="prLiveN">\u00a0</span></section>`;
       $('#rail').innerHTML = ''; fillPrLive(); fillPresets();
     } else if (view === 'telegram') {
       el.innerHTML = `<section class="panelx" id="tgp"></section>`; $('#rail').innerHTML = ''; fillTelegram();
@@ -404,13 +411,16 @@
       const total = hp.reduce((s, p) => s + result(p).total, 0);
       rows.push(`<div class="strip"><span class="t-label">${esc(S('app.positions.title', 'Positions'))}</span><span class="grow t-body">${esc(S('app.positions.strip', '{n} open · result so far {usd} · next funding {countdown}', { n: hp.length, usd: (total > 0 ? '+' : '') + usd(total), countdown: PX.cdWords() }))}</span><a class="btn btn--row" data-btn="row" href="/app/positions" data-view="positions">${esc(S('app.positions.open_count', 'Open', { n: hp.length }))}</a></div>`);
     }
-    put(el, rows.join('')); el.hidden = !rows.length;
+    // phones: one strip at most (open positions first, then «Get set up», then the main preset), so the board starts high enough for
+    // four cards above the trade bar; the size of the main preset is also in the ticket and the trade bar
+    const shown = narrow() && rows.length > 1 ? [rows[rows.length - 1].includes('data-view="positions"') ? rows[rows.length - 1] : rows[0]] : rows;
+    put(el, shown.join('')); el.hidden = !shown.length;
     const h = $('[data-gshide]', el); if (h && !h.dataset.b) { h.dataset.b = 1; h.addEventListener('click', () => { store.set('px.getset.hide', 1); fillStrips(); }); }
   }
 
   // ---- live alerts board: tabs (your main preset / public); open gaps ranked by $ / h (the pager counts open gaps only), the gaps that
   // ended in the last 24 h are their own list (Open · Ended switch); a row opens the detail ------------------------------------------------
-  let selId = null, alWhich = 'open';
+  let selId = null, alWhich = 'open', pinKey = null;
   const P_PAGE = 10, O_PAGE = 6;
   const AL_PAGE = () => (innerWidth >= 1440 ? 10 : 6);
   const PG = { al: 0, p: 0, o: 0 };
@@ -421,6 +431,7 @@
     const a = PG[k] * size, b = Math.min(n, a + size);
     const c = $('#pgn-' + k); if (c) { const id = k === 'p' ? 'app.pager.markets' : k === 'o' ? 'app.pager.positions' : alWhich === 'ended' ? 'app.pager.alerts' : 'app.pager.gaps'; const t = S(id, '{from}–{to} of {n}', { from: n ? a + 1 : 0, to: b, n }); if (c.textContent !== t) c.textContent = t; }
     $$(`[data-pg="${k}"]`).forEach((x) => { x.disabled = +x.dataset.d < 0 ? PG[k] === 0 : PG[k] >= pages - 1; });
+    const pgE = $('#pg-' + k); if (pgE && pgE.hidden !== !n) pgE.hidden = !n;
     return list.slice(a, b);
   }
   document.addEventListener('click', (e) => { const b = e.target.closest('[data-pg]'); if (!b) return; PG[b.dataset.pg] += +b.dataset.d; ({ al: () => fillAlerts(false), p: fillPairs, o: fillPositions })[b.dataset.pg](); });
@@ -484,11 +495,11 @@
   document.addEventListener('click', (e) => {
     const t = e.target; if (!t || !t.closest) return;
     const ar = t.closest('#alList tr[data-id]');
-    if (ar) { if (t.closest('a,button')) return; selId = +ar.dataset.id; markSel(); showDetail(false); return; }
+    if (ar) { if (t.closest('a,button')) return; selId = +ar.dataset.id; pinKey = null; markSel(); showDetail(false); return; }
     const pr = t.closest('#pRows tr[data-key]');
     if (pr) { pairSel = pr.dataset.key; $$('#pRows tr[data-key]').forEach((x) => x.setAttribute('aria-current', String(x.dataset.key === pairSel))); pairDetail(false); }
   });
-  const markSel = () => $$('#alList tr[data-id]').forEach((r) => r.setAttribute('aria-current', String(+r.dataset.id === selId)));
+  const markSel = () => $$('#alList tr[data-id]').forEach((r) => r.setAttribute('aria-current', String(!pinKey && +r.dataset.id === selId)));
   const moreEnded = () => { if (alertsSrc !== 'public' || !AL) return false; const en = AL.filter((a) => a.ended_at != null); if (en.length < 200 || olderDone) return false;
     const last = en.slice().sort((a, b) => b.fired_at - a.fired_at || b.id - a.id).pop(); return !!last && PX.nowS() - last.ended_at < 86400; };
   let olderDone = false;
@@ -517,15 +528,18 @@
   const dly = (a) => (a.delay_s ? `<span class="dly t-small" role="img" data-tip="${esc(dlyTxt(a))}" aria-label="${esc(dlyTxt(a))}"${narrow() ? '' : ' tabindex="0"'}>${esc(S('app.alerts.delayed_badge', '−{min} min', { min: Math.round(a.delay_s / 60) }))}</span>` : '');
   function alertRow(a, p, cols) {
     const isOpen = a.ended_at == null, net = alertNet(a), usdh = alertUsd(a), pb = isOpen ? (a.payback_h_now ?? a.payback_h) : a.payback_h;
-    const nm = S('a11y.alert_row', '{label}: {usd_h} / h on {size} a leg. Show details', { label: PX.labelText(a), usd_h: usd(usdh), size: sizeTxt() }) + (a.delay_s ? ' ' + dlyTxt(a) : '');
+    // the accessible name carries every figure of the row: same side and fees covered too (the bar's words were mouse-only)
+    const stS = p && p.stab && p.stab.hours ? S('steady.full', 'Same side: {held} of the last {hours} h', { held: Math.min(+p.stab.held || 0, +p.stab.hours || 0), hours: Math.min(24, +p.stab.hours || 0) }) : '';
+    const pbS = hasGap(net) && pb != null ? S('app.alerts.col.payback', 'Fees covered') + ' ' + hrs(pb) + (overLimit(a) ? ', ' + S('app.alerts.above_limit', 'above your limit') : '') : '';
+    const nm = [S('a11y.alert_row', '{label}: {usd_h} / h on {size} a leg. Show details', { label: PX.labelText(a), usd_h: usd(usdh), size: sizeTxt() }), a.delay_s ? dlyTxt(a) : '', pbS, stS].filter(Boolean).map((x) => x.replace(/\.$/, '')).join('. ') + '.';
     const cell = {
-      m: `<td data-col="m"><span class="mkt">${coin(a)}<span class="nm"><span class="row gap-8"><span class="t-name${isOpen ? '' : ' c-2'}">${label(a)}</span>${PX.bk(a, ST && ST.pairs)}</span><span class="row gap-8 nm__l2">${isOpen ? legs(a.long) : `<span class="t-small">${esc(S('app.alerts.ended', 'Ended · {reason}', { reason: PX.reasonTxt(a.end_reason) }))}</span>`}${isOpen ? dly(a) : ''}</span></span></span></td>`,
+      m: `<td data-col="m"><span class="mkt">${coin(a)}<span class="nm"><span class="row gap-8"><span class="t-name${isOpen ? '' : ' c-2'}">${lbw(a)}</span>${PX.bk(a, ST && ST.pairs)}</span><span class="row gap-8 nm__l2">${isOpen ? legs(a.long) : `<span class="t-small">${esc(S('app.alerts.ended', 'Ended · {reason}', { reason: PX.reasonTxt(a.end_reason) }))}</span>`}${isOpen ? dly(a) : ''}</span></span></span></td>`,
       g: `<td data-col="g" class="r">${gfig(esc(S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(usdh) })), usdCls(a, usdh), pct(net))}</td>`,
       p: `<td data-col="p" class="r">${overLimit(a) ? `<span class="t-num c-warn" data-tip="${esc(S('app.alerts.above_limit', 'above your limit'))}">${hasGap(net) ? hrs(pb) : '—'}</span><span class="sr">${esc(S('app.alerts.above_limit', 'above your limit'))}</span>` : `<span class="t-num${isOpen ? '' : ' c-2'}">${hasGap(net) ? hrs(pb) : '—'}</span>`}</td>`,
-      s: `<td data-col="s">${steady(p && p.stab) ? `<span class="stcell" data-tip="${esc(S('steady.full', 'Same side: {held} of the last {hours} h', { held: p.stab.held, hours: p.stab.hours }))}">${steady(p && p.stab)}</span>` : '<span class="stcell"><span class="t-nums">—</span></span>'}</td>`,
+      s: `<td data-col="s">${steady(p && p.stab) ? `<span class="stcell" data-tip="${esc(S('steady.full', 'Same side: {held} of the last {hours} h', { held: p.stab.held, hours: p.stab.hours }))}">${stBar(p.stab)}<span class="t-nums stw" aria-hidden="true">${esc(steadyTxt(p.stab))}</span></span>` : '<span class="stcell"><span class="t-nums">—</span></span>'}</td>`,
       a: `<td data-col="a" class="r">${isOpen ? `<button class="btn btn--row" type="button" data-btn="row" data-open="${a.id}">${esc(S('app.alerts.open_both', 'Open both'))}</button>` : `<a class="btn btn--row" data-btn="row" href="${pairUrl(a.key)}">${esc(S('app.alerts.market_page', 'Market page'))}</a>`}</td>`,
     };
-    return `<tr class="is-link${isOpen && a.stale ? ' is-stale' : ''}${isOpen ? '' : ' is-ended'}" data-id="${a.id}" tabindex="0" aria-current="${a.id === selId}" aria-label="${esc(nm)}">${cols.map((c) => cell[c.k]).join('')}</tr>`;
+    return `<tr class="is-link${isOpen && a.stale ? ' is-stale' : ''}${isOpen ? '' : ' is-ended'}" data-id="${a.id}" tabindex="0" aria-current="${!pinKey && a.id === selId}" aria-label="${esc(nm)}">${cols.map((c) => cell[c.k]).join('')}</tr>`;
   }
 
   // ---- the detail of the selected alert / market: painting band, metrics, 24 settled hours, both exchanges, links --------------------
@@ -561,8 +575,10 @@
   const chartHtml = (h) => PX.chartHtml(h);
   const statsHtml = (p) => PX.statsHtml(p);
   let detKey = null;
+  // a market handed over from /pair with no open gap: the same shape the All markets detail uses (no alert id)
+  const pinA = () => { const p = pinKey && view === 'alerts' ? byKey()[pinKey] : null; return p ? { ...p, key: p.key, sym: p.sym, label: p.label, cls: p.cls, long: p.long, f_hl: p.hl.f, f_lt: p.lt.f, net: p.net, payback_h: p.payback_h, hl_venue: p.hl.venue, ended_at: null } : null; };
   function showDetail(quiet) {
-    const a = AL && AL.find((x) => x.id === selId); if (!a) { if (view === 'alerts' && AL && $('#detail')) put($('#detail'), `<div class="dbody"><p class="t-body c-2">${esc(S('app.empty.alerts_public', ''))}</p></div>`); tbHide(); return; }
+    const a = pinA() || (AL && AL.find((x) => x.id === selId)); if (!a) { if (view === 'alerts' && AL && $('#detail')) put($('#detail'), `<div class="dbody"><p class="t-body c-2">${esc(S('app.empty.alerts_public', ''))}</p></div>`); tbHide(); return; }
     const p = byKey()[a.key] || {};
     const cached = PCACHE[a.key] && PCACHE[a.key].d;
     const drawDet = () => put($('#detail'), detailHtml(a, cached ? cached.pair || cached.last || p : p, cached ? cached.hours || [] : null));
@@ -573,7 +589,7 @@
     if (!wide() && !quiet) { openSheet(a, p, cached ? cached.hours || [] : null); const dd = $('#dlg'); if (dd) dd.addEventListener('close', drawDet, { once: true }); }
     if (detKey !== a.key || !cached) {
       detKey = a.key;
-      pairData(a.key).then((d) => { if (!d) return; PCACHE[a.key].d = d; if (AL && AL.find((x) => x.id === selId) === a) { const html = detailHtml(a, d.pair || d.last || p, d.hours || []); if ($('#detail')) put($('#detail'), html); } });
+      pairData(a.key).then((d) => { if (!d) return; PCACHE[a.key].d = d; if ((pinKey && a.id == null && a.key === pinKey) || (AL && AL.find((x) => x.id === selId) === a)) { const html = detailHtml(a, d.pair || d.last || p, d.hours || []); if ($('#detail')) put($('#detail'), html); } });
     }
   }
   document.addEventListener('keydown', (e) => { if (e.key !== 'Enter' && e.key !== ' ') return; const r = e.target; if (!r || r.tagName !== 'TR' || !r.classList.contains('is-link')) return; e.preventDefault(); r.click(); });
@@ -581,33 +597,36 @@
   function openSheet(a, p, hours) {
     const from = document.activeElement && document.activeElement.closest ? document.activeElement.closest('tr[data-id],tr[data-key]') : null;
     const fromSel = from ? (from.dataset.id ? `tr[data-id="${from.dataset.id}"]` : `tr[data-key="${CSS.escape(from.dataset.key)}"]`) : null;
-    PXT.show('', '<div id="tkSheet"></div>' + detailHtml(a, p, hours));
+    PXT.show(`<h2 class="t-h3">${lbw(a)}</h2>${coin(a, 'card')}${PX.dex(a)}`, '<div id="tkSheet"></div>' + detailHtml(a, p, hours));
     const d = $('#dlg');
     if (fromSel) d.addEventListener('close', () => setTimeout(() => { const r = document.querySelector(fromSel); if (r) r.focus(); }, 0), { once: true }); d.setAttribute('aria-label', PX.labelText(a)); const band = $('.dband', d); if (band) band.remove();
     if (!hours) pairData(a.key).then((x) => { if (!x || !d.open) return; if (PCACHE[a.key]) PCACHE[a.key].d = x; const ch = $('.chart', d); if (ch) ch.outerHTML = PX.chartHtml(x.hours || []); });
     PX.ticket($('#tkSheet'), sheetQ(a, p), sheetO(a, d));
   }
   const sheetQ = (a, p) => ({ ...p, ...a, hl: { ...(p.hl || {}), f: a.last_f_hl ?? a.f_hl }, lt: { ...(p.lt || {}), f: a.last_f_lt ?? a.f_lt }, net: a.id != null ? alertNet(a) : p.net, payback_h: a.payback_h_now ?? a.payback_h });
-  const sheetO = (a, d) => ({ preset: main(), tier: tier(), closed: a.ended_at != null, onOpen: (c) => { d.close(); openBoth(a, c); } });
+  const sheetO = (a, d) => ({ preset: main(), tier: tier(), closed: a.ended_at != null, onOpen: (c) => { d.close(); openBoth(a, c); }, onChange: tbRedraw });
   // a poll while the sheet is open: its ticket's live numbers follow in place (same market only); the sheet is never redrawn under the visitor
-  function sheetLive(a, p) { const d = $('#dlg'), h = d && d.open ? $('#tkSheet', d) : null; if (h && p) PX.ticketLive(h, sheetQ(a, p), sheetO(a, d)); }
+  function sheetLive(a, p) { const d = $('#dlg'), h = d && d.open ? $('#tkSheet', d) : null; if (h && p && PX.ticketLive) PX.ticketLive(h, sheetQ(a, p), sheetO(a, d)); }
   function ticketFor(a, p) {
     const host = $('#tkHost'); if (!host) return;
     const q = { ...p, ...a, hl: { ...(p.hl || {}), f: a.ended_at == null ? (a.last_f_hl ?? a.f_hl) : a.f_hl }, lt: { ...(p.lt || {}), f: a.ended_at == null ? (a.last_f_lt ?? a.f_lt) : a.f_lt }, net: alertNet(a), payback_h: a.ended_at == null ? (a.payback_h_now ?? a.payback_h) : a.payback_h };
     const sig = JSON.stringify([a.id, q.net, q.hl.f, q.lt.f, gate(), tier(), PX.ticketPreset(main()), PX.levMax(q), !!(+q.hl.px > 0 && +q.lt.px > 0)]);
     if (host.dataset.sig === sig) return; host.dataset.sig = sig;
-    PX.ticket(host, q, { preset: main(), tier: tier(), closed: a.ended_at != null, onOpen: (c) => openBoth(a, c), onChange: () => { host.dataset.sig = ''; } });
+    PX.ticket(host, q, { preset: main(), tier: tier(), closed: a.ended_at != null, onOpen: (c) => openBoth(a, c), onChange: () => { host.dataset.sig = ''; tbRedraw(); } });
   }
   // the sticky trade bar (≤ 1023, above the tab bar): the selected gap — coin, name, $ / h, «Open both legs» opens the sheet
   function tbHide() { const tb = $('#tradebar'); if (tb) tb.hidden = true; }
+  let TBL = null; const tbRedraw = () => { const tb = $('#tradebar'); if (TBL && tb && !tb.hidden) tradebar(...TBL); };
   function tradebar(a, p, onGo) {
     const tb = $('#tradebar'); if (!tb) return;
     if (wide() || !RAIL[view]) { tb.hidden = true; return; }
-    const live = a.ended_at == null, net = a.id != null ? alertNet(a) : p.net, v = perH(net), gap = hasGap(net);
-    put(tb, `<div class="tbar__in" data-ctx="row">${coin(a)}<div class="tbar__t"><span class="t-name">${label(a)}</span><span class="t-num ${gap ? (live ? PX.gc(v) : 'c-2') : 'c-3'}">${gap ? esc(S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(v) })) : '—'}</span></div><button class="btn btn--primary" type="button" data-btn="primary" data-tbgo>${esc(S('app2.steps.cta', 'Open both legs'))}</button></div>`);
+    TBL = [a, p, onGo];
+    // the bar's $ / h is on the size the ticket shows (its last choice), never on a fixed $10,000 next to a ticket set to $1,000
+    const live = a.ended_at == null, net = a.id != null ? alertNet(a) : p.net, v = perH(net, PX.ticketPreset(main() || { size_usd: size(), leverage: 2 }).size_usd), gap = hasGap(net);
+    put(tb, `<div class="tbar__in" data-ctx="row">${coin(a)}<div class="tbar__t"><span class="t-name">${lbw(a)}</span><span class="t-num ${gap ? (live ? PX.gc(v) : 'c-2') : 'c-3'}">${gap ? esc(S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(v) })) : '—'}</span></div><button class="btn btn--primary" type="button" data-btn="primary" data-tbgo>${esc(S('app2.steps.cta', 'Open both legs'))}</button></div>`);
     tb.hidden = false;
     const g = $('[data-tbgo]', tb);
-    g.onclick = onGo || (() => { const cur = AL && AL.find((x) => x.id === selId) || a; const pp = byKey()[cur.key] || p; openSheet(cur, pp, PCACHE[cur.key] && PCACHE[cur.key].d ? PCACHE[cur.key].d.hours || [] : null); });
+    g.onclick = onGo || (() => { const cur = pinA() || (AL && AL.find((x) => x.id === selId)) || a; const pp = byKey()[cur.key] || p; openSheet(cur, pp, PCACHE[cur.key] && PCACHE[cur.key].d ? PCACHE[cur.key].d.hours || [] : null); });
   }
   function tierLine(a) {
     if (!a || !a.fired_at) return '';
@@ -632,7 +651,7 @@
     put(el, TH(miniCols()) + `<tbody>${top.length ? top.map((a) => { const p = P[a.key] || {};
       return `<tr class="is-link" data-sel="${a.id}" tabindex="0"><td data-col="m"><span class="mkt">${coin(a)}<span class="nm"><span class="t-name">${label(a)}</span><span class="t-small">${esc(p.stab && p.stab.hours ? PX.steadyTxt(p.stab) : PX.CLSN(a.cls))}</span></span></span></td><td data-col="g" class="r"><span class="fig"><span class="t-num ${PX.gc(alertUsd(a))}">${esc(S('app2.cases.value', '{usd_h} / h', { usd_h: usd(alertUsd(a)) }))}</span><span class="t-nums">${esc(nb(pct(alertNet(a)) + ' / h'))}</span></span></td></tr>`; }).join('')
       : `<tr><td data-col="m"><span class="t-small">${esc(S('landing4.cases.empty', 'No gap open right now.'))}</span></td><td data-col="g"></td></tr>`}</tbody>`);
-    $$('#cases tr[data-sel]').forEach((r) => { if (r.dataset.b) return; r.dataset.b = 1; r.addEventListener('click', () => { if (view !== 'alerts') { go('alerts'); } alWhich = 'open'; selId = +r.dataset.sel; fillAlerts(false); showDetail(false); if (desk()) $('#detail').scrollIntoView({ block: 'start', behavior: PX.RM ? 'auto' : 'smooth' }); }); });
+    $$('#cases tr[data-sel]').forEach((r) => { if (r.dataset.b) return; r.dataset.b = 1; r.addEventListener('click', () => { if (view !== 'alerts') { go('alerts'); } alWhich = 'open'; selId = +r.dataset.sel; pinKey = null; fillAlerts(false); showDetail(false); if (desk()) $('#detail').scrollIntoView({ block: 'start', behavior: PX.RM ? 'auto' : 'smooth' }); }); });
   }
   const agoTxt = (t) => { const m = Math.max(0, Math.round((PX.nowS() - t) / 60)); return m < 1 ? S('app2.activity.now', 'just now') : m < 60 ? S('app2.activity.ago', '{n} min ago', { n: m }) : S('app2.activity.ago_h', '{n} h ago', { n: Math.round(m / 60) }); };
   function fillActivity() {
@@ -659,12 +678,17 @@
     put(el, vrow('hl') + vrow('lt'));
   }
   // presets: the open gaps this preset would fire on now (a block under the editor)
+  // the markets a preset fires on now: liquid, a real gap, its classes, its alert level on its size, its fees-covered limit
+  const prMatch = (E) => { if (!ST) return []; const sz = +E.size_usd || PX.PUB, th = E.threshold || { kind: 'pct', value: 0.005 }, thUsd = th.kind === 'usd' ? +th.value : (th.value / 100) * sz;
+    return ST.pairs.filter((q) => q.liquid && hasGap(q.net) && (E.classes || []).includes(q.cls) && (q.net / 100) * sz >= thUsd - 1e-9 && (q.payback_h == null || !(+E.max_payback_h > 0) || q.payback_h <= +E.max_payback_h)).sort((a, b) => b.net - a.net); };
   function fillPrLive() {
     const el = $('#prLive'); if (!el) return;
-    const cols = miniCols();
-    if (!ST) { put(el, TH(cols) + `<tbody>${skRows(cols, 4)}</tbody>`); return; }
-    const E = ED || main() || defaultPreset(), sz = +E.size_usd || PX.PUB, th = E.threshold || { kind: 'pct', value: 0.005 }, thUsd = th.kind === 'usd' ? +th.value : (th.value / 100) * sz;
-    const list = ST.pairs.filter((q) => q.liquid && hasGap(q.net) && (E.classes || []).includes(q.cls) && (q.net / 100) * sz >= thUsd && (q.payback_h == null || q.payback_h <= +E.max_payback_h)).sort((a, b) => b.net - a.net).slice(0, 4);
+    const cols = miniCols(), cnt = $('#prLiveN');
+    if (signedIn() && PR_ERR) { put(el, TH(cols) + `<tbody><tr><td data-col="m"><span class="t-small">${esc(S('app.presets.load_error', "Couldn't load your presets. Nothing was changed."))}</span></td><td data-col="g"></td></tr></tbody>`); if (cnt) cnt.textContent = '\u00a0'; return; }
+    if (!ST || (signedIn() && PRESETS == null)) { put(el, TH(cols) + `<tbody>${skRows(cols, 4)}</tbody>`); return; }
+    const E = ED || main() || defaultPreset(), sz = +E.size_usd || PX.PUB;
+    const all = prMatch(E), list = all.slice(0, 4);
+    if (cnt) { const t = all.length ? S('app.pager.markets', '{from}–{to} of {n} markets', { from: 1, to: list.length, n: all.length }) : '\u00a0'; if (cnt.textContent !== t) cnt.textContent = t; }
     put(el, TH(cols) + `<tbody>${list.length ? list.map((p) => `<tr><td data-col="m"><a class="mkt" href="${pairUrl(p.key)}">${coin(p)}<span class="nm"><span class="t-name">${label(p)}</span>${legs(p.long)}</span></a></td><td data-col="g" class="r"><span class="t-num ${PX.gc((p.net / 100) * sz)}">${esc(S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd((p.net / 100) * sz) }))}</span></td></tr>`).join('')
       : `<tr><td data-col="m"><span class="t-small">${esc(S('app.empty.alerts', 'No gap reaches this preset right now.'))}</span></td><td data-col="g"></td></tr>`}</tbody>`);
   }
@@ -703,7 +727,7 @@
       if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); root.hidden ? cmdkOpen() : cmdkClose(); }
       else if (e.key === 'Escape' && !root.hidden) { e.preventDefault(); cmdkClose(); }
     });
-    document.addEventListener('click', (e) => { if (e.target.closest('[data-cmdk]')) { e.preventDefault(); cmdkOpen(); } });
+    document.addEventListener('click', (e) => { const t = e.target.closest('[data-cmdk]'); if (t) { e.preventDefault(); CK.trig = t; cmdkOpen(); } });
   }
   const under = () => ['#atop', '.ashell', '#tabbar', '#tradebar'].map((q) => $(q)).filter(Boolean);
   function cmdkOpen(text) {
@@ -716,7 +740,8 @@
   function cmdkClose(keepFocus) {
     if (!CK || CK.root.hidden) return; CK.root.hidden = true; CK.root.remove(); PX.ovl(false);
     under().forEach((e) => { e.inert = false; });
-    const back = CK.from; CK.from = null; if (!keepFocus && back && back.isConnected && back !== document.body) back.focus();
+    // back to what opened it (a tap does not always focus the button on phones: then the button itself)
+    const back = CK.from && CK.from !== document.body && CK.from.isConnected ? CK.from : CK.trig; CK.from = null; CK.trig = null; if (!keepFocus && back && back.isConnected && back !== document.body) back.focus();
   }
   function cmdkFill() {
     const raw = CK.q.value.trim(), q = raw.toLowerCase();
@@ -726,10 +751,10 @@
     // the section count is every open gap that matches, the list shows the widest few
     const alAll = openAlerts().filter((a) => hit(name(a)) || hit(a.sym)), al = alAll.slice(0, q ? 5 : 4);
     const pr = (ST ? ST.pairs : []).filter((p) => q && (hit(name(p)) || hit(p.sym))).sort((a, b) => (b.liquid - a.liquid) || (b.net - a.net)).slice(0, 6);
-    const pg = PAGES.filter((x) => hit(S(x[1], x[2])));
+    const pg = PAGES.filter((x) => hit(S(x[1], x[2])) || (q.length > 2 && hit(S(x[3], x[4], { pairs: '' }))));
     const rl = (t) => `<span class="t-label ck__rl" data-req="cmdk-label" data-col="r">${esc(t)}</span>`;
     const items = [], sec = (title, list, row, total) => list.length ? `<div class="ck__sec" role="presentation"><span></span><span class="t-label" data-col="n" data-align="start">${esc(title)}</span><span class="t-nums" aria-hidden="true" data-col="r" data-align="end">${total ?? list.length}</span></div>` + list.map((x) => { items.push(x); return row(x, items.length - 1); }).join('') : '';
-    const html = sec(S('app2.cmdk.section.alerts', 'Open gaps'), al.map((a) => ({ t: 'alert', a })), ({ a }, k) => `<div class="ck__it" id="ck-o${k}" data-ck="${k}" data-row role="option">${coin(a)}<span class="stack gap-12" data-col="n"><span class="row gap-12"><span class="t-name">${hi(name(a))}</span>${legs(a.long)}</span><span class="t-small">${esc(innerWidth < 768 ? nb(pct(alertNet(a)) + ' / h') + '\u00a0·\u00a0' + S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(alertUsd(a)) }) : S('app2.cmdk.alert_line', 'gap {net}% / h · {usd_h} / h on {size} a leg', { net: pct(alertNet(a)).replace('%', ''), usd_h: usd(alertUsd(a)), size: sizeTxt() }).replace(/—%/g, '—'))}</span></span>${rl(S('app2.cmdk.key.open', 'Open'))}</div>`, alAll.length)
+    const html = sec(S('app2.cmdk.section.alerts', 'Open gaps'), al.map((a) => ({ t: 'alert', a })), ({ a }, k) => `<div class="ck__it" id="ck-o${k}" data-ck="${k}" data-row role="option">${coin(a)}<span class="stack gap-12" data-col="n"><span class="row gap-12"><span class="t-name">${hi(name(a))}</span>${legs(a.long)}</span><span class="t-small">${esc(innerWidth < 768 ? nb(pct(alertNet(a)) + ' / h') + '\u00a0·\u00a0' + S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(alertUsd(a)) }) : S('app2.cmdk.alert_line', 'gap {net}% / h · {usd_h} / h on {size} a leg', { net: pct(alertNet(a)).replace('%', ''), usd_h: usd(alertUsd(a)), size: sizeTxt() }).replace(/—%/g, '—').replace(/^\p{Ll}/u, (c) => c.toUpperCase()))}</span></span>${rl(S('app2.cmdk.key.open', 'Open'))}</div>`, alAll.length)
       + sec(S('app2.cmdk.section.pairs', 'Markets'), pr.map((p) => ({ t: 'pair', p })), ({ p }, k) => `<div class="ck__it" id="ck-o${k}" data-ck="${k}" data-row role="option">${coin(p)}<span class="stack gap-12" data-col="n"><span class="row gap-12"><span class="t-name">${hi(name(p))}</span>${PX.dex(p)}</span>${innerWidth < 768 ? (hasGap(p.net) ? legs(p.long) : '') : `<span class="t-small">${esc(S('app2.cmdk.pair_line', 'Hyperliquid {hl_rate}% / h · Lighter {lt_rate}% / h', { hl_rate: pct(p.hl.f).replace('%', ''), lt_rate: pct(p.lt.f).replace('%', '') }).replace(/—%/g, '—'))}</span>`}</span>${rl(S('app2.cmdk.key.open', 'Open'))}</div>`)
       + sec(S('app2.cmdk.section.pages', 'Pages'), pg.map((x) => ({ t: 'page', x })), ({ x }, k) => `<div class="ck__it" id="ck-o${k}" data-ck="${k}" data-row role="option">${x[0] === 'token' ? PX.tokenIcon() : `<span class="ck__pg">${ic(x[5])}</span>`}<span class="stack gap-12" data-col="n"><span class="t-name">${hi(S(x[1], x[2]))}</span><span class="t-small">${esc(x[0] === 'alerts' && !signedIn() ? S('app2.cmdk.page.alerts_public', 'Open public gaps') : S(x[3], x[4], { pairs: ST && ST.counts.pairs > 0 ? ST.counts.pairs : lastPairs || '' }))}</span></span>${rl(S('app2.cmdk.page_tag', 'Page'))}</div>`);
     CK.items = items;
@@ -744,15 +769,15 @@
   }
   function cmdkGo(it) {
     if (!it) return; cmdkClose(true);
-    if (it.t === 'alert') { if (view !== 'alerts') go('alerts'); alWhich = 'open'; selId = it.a.id; fillAlerts(false); showDetail(false); return; }
+    if (it.t === 'alert') { if (view !== 'alerts') go('alerts'); alWhich = 'open'; selId = it.a.id; pinKey = null; fillAlerts(false); showDetail(false); return; }
     if (it.t === 'pair') { location.href = pairUrl(it.p.key); return; }
     const x = it.x; if (x[6]) location.href = x[6]; else go(x[0]);
   }
 
   // one error block for a read that failed: what failed, the last good read, Retry (in the place of the rows — same height)
-  function errBox(msg, at, what) {
-    const last = at ? S('state.error.last', 'Last data {ago}', { ago: PX.ago(at) }) : S('state.error.retrying', 'Retrying…');
-    return `<div class="banner banner--dn" role="status"><div class="stack gap-4"><span class="t-body">${esc(msg)}</span><span class="t-small">${esc(last)}</span></div><button class="btn btn--row" type="button" data-btn="row" data-retry="${what}">${esc(S('state.error.retry', 'Retry'))}</button></div>`;
+  function errBox(msg, at, what, busy) {
+    const last = at ? S('state.error.last', 'Last data {ago}', { ago: PX.ago(at) }) : busy ? '' : S('state.error.retrying', 'Retrying…');
+    return `<div class="banner banner--dn" role="status"><div class="stack gap-4"><span class="t-body"${busy ? ' data-busy' : ''}>${esc(msg)}</span>${last ? `<span class="t-small">${esc(last)}</span>` : ''}</div><button class="btn btn--row" type="button" data-btn="row" data-retry="${what}">${esc(S('state.error.retry', 'Retry'))}</button></div>`;
   }
   function bindRetry(root) {
     $$('[data-retry]', root).forEach((b) => { if (b.dataset.b) return; b.dataset.b = 1; b.addEventListener('click', () => {
@@ -902,6 +927,8 @@
     return { fh, fl, drift, fees, notional, total: fh + fl + drift - fees };
   }
   const sign = (x) => (x > 0 ? '+' : '') + usd(x);
+  const busyTxt = () => { const left = POS_ERR && POS_ERR.until ? Math.ceil((POS_ERR.until - Date.now()) / 1000) : (POS_ERR && POS_ERR.busy) || 30; return S('app.positions.busy', 'Too many reads from this browser. Next try in {s} s.', { s: Math.max(1, left) }); };
+  setInterval(() => { const b = $('[data-busy]'); if (b && POS_ERR && POS_ERR.busy) { const t = busyTxt(); if (b.textContent !== t) b.textContent = t; } }, 1000);
   const empty = (h, b, act) => `<div class="panelx empty"><h2 class="t-h3">${esc(h)}</h2>${b ? `<p class="t-body c-2">${esc(b)}</p>` : ''}${act || ''}</div>`;
   function fillPositions() {
     const wrap = $('#poWrap'); if (!wrap) return;
@@ -909,11 +936,11 @@
     // 768–1023: no Value column, so the market name keeps room for whole words next to the «Close both legs» column
     const hcols = narrow() ? [{ k: 'm', t: esc(S('app.positions.col.market', 'Market')) }, { k: 'r', t: esc(S('app.positions.result.title', 'Result so far')), a: 'end', w: 'w-fig' }]
       : [{ k: 'm', t: esc(S('app.positions.col.market', 'Market')) }, { k: 'n', t: esc(S('app.positions.col.net', 'Gap now')), a: 'end', w: 'w-fig' }, ...(desk() ? [{ k: 'v', t: esc(S('app.positions.col.value', 'Value')), a: 'end', w: 'w-pb' }] : []), { k: 'r', t: esc(S('app.positions.result.title', 'Result so far')), a: 'end', w: 'w-fig' }, { k: 'a', t: esc(S('app.positions.close_short', 'Close')), a: 'end', w: 'w-cb' }];
-    const head = (n) => `<div class="boardp__h"><div class="tabs"><span class="tab" aria-selected="true">${esc(S('app.positions.pairs.title', 'Hedged pairs'))}${n != null ? ` <span class="t-nums">${n}</span>` : ''}</span></div><span class="t-small">${esc(S('app.positions.source', ''))}</span></div>`;
+    const head = (n) => `<div class="boardp__h"><div class="tabs"><span class="tab" aria-selected="true">${esc(S('app.positions.pairs.title', 'Hedged pairs'))}${n != null ? ` <span class="t-nums">${n}</span>` : ''}</span></div></div>`;
     // loading: the shape of the most common answer (no hedged pairs yet: a heading line, a body of up to three lines, one button), so the block keeps its height
     if (!POS && !POS_ERR) { wrap.innerHTML = `<div class="panelx poempty" aria-busy="true"><span class="sr" role="status">${esc(S('app.empty.positions_loading', ''))}</span><h2 class="t-h3"><span class="sk sk--h" data-skeleton></span></h2><p class="t-body"><span class="sk sk--p" data-skeleton></span></p><div class="acts"><span class="sk sk--btn" data-skeleton></span></div></div>`; return; }
-    const errCard = POS_ERR ? errBox(POS_ERR.busy ? S('app.positions.busy', 'Too many reads from this browser. Next try in {s} s.', { s: POS_ERR.busy }) : POS_ERR.venues.length ? posUnknownTxt()
-      : S('state.error.positions', "Couldn't read your positions right now. Nothing changed on the exchanges."), POS_AT, 'pos') : '';
+    const errCard = POS_ERR ? errBox(POS_ERR.busy ? busyTxt() : POS_ERR.venues.length ? posUnknownTxt()
+      : S('state.error.positions', "Couldn't read your positions right now. Nothing changed on the exchanges."), POS_AT, 'pos', !!POS_ERR.busy) : '';
     if (!POS) { wrap.innerHTML = errCard; bindRetry(wrap); return; }
     // an incomplete answer: the rows without both legs are «unknown» and stay in Hedged pairs with no close button; no «Other positions»
     const hp = POS.filter(hedged), unk = POS_PART ? POS.filter((p) => !hedged(p)) : [], other = POS_PART ? [] : POS.filter((p) => !hedged(p));
@@ -963,7 +990,7 @@
     if (open) return;
     const p = POS[+r.dataset.idx]; if (!p) return;
     const res = result(p), L = p.hl.side === 'long' ? 'hl' : 'lt', Sx = PX.other(L);
-    const legLine = (v) => { const g = p[v], d = g.liq_dist_pct; return `<div class="legline"><div class="row">${tag(g.side)}${PX.vname(v)}</div><span class="t-small">${g.liq ? esc(S('app.positions.liq_line', 'Liquidation price {price} · {pct}% away', { price: '$' + (+g.liq).toPrecision(5).replace(/\.?0+$/, ''), pct: d != null ? Math.abs(+d).toFixed(1) : '—' })) : '—'}</span></div>`; };
+    const legLine = (v) => { const g = p[v], d = g.liq_dist_pct; const dc = d != null && isFinite(+d) ? (Math.abs(+d) < 5 ? ' c-dn' : Math.abs(+d) < 10 ? ' c-warn' : '') : ''; return `<div class="legline"><div class="row">${tag(g.side)}${PX.vname(v)}</div><span class="t-small${dc}">${g.liq ? esc(S('app.positions.liq_line', 'Liquidation price {price} · {pct}% away', { price: '$' + (+g.liq).toPrecision(5).replace(/\.?0+$/, ''), pct: d != null ? Math.abs(+d).toFixed(1) : '—' })) : '—'}</span></div>`; };
     const hrsEst = (p.hours_est || []).slice(-24).reverse();
     const tr = document.createElement('tr'); tr.className = 'xrow';
     tr.innerHTML = `<td colspan="${r.children.length}"><div class="pexp">
@@ -990,8 +1017,8 @@
         f: `<td data-col="f" class="r"><span class="t-num">${g.funding_usd != null ? sign(+g.funding_usd) : '—'}</span></td>`, a: `<td data-col="a" class="r">${act}</td>` };
       return `<tr>${cols.map((c) => cell[c.k]).join('')}</tr>`; };
     return `<section class="boardp"><div class="boardp__h"><div class="tabs"><span class="tab" aria-selected="true">${esc(S('app.positions.other.title', 'Other positions on these accounts · {n}', { n: other.length }))}</span></div></div>
-      <div class="boardp__f" style="box-shadow:none"><span class="t-small">${esc(S('app.positions.other.note', ''))}</span></div><div class="board board--o"><table class="tbl tbl--fixed" data-table>${TH(cols)}<tbody>${page('o', other, O_PAGE).map(row).join('')}</tbody></table></div>
-      <div class="boardp__f"><span></span>${pagerHtml('o')}</div></section>`;
+      <div class="boardp__f" style="box-shadow:none"><span class="t-small">${esc(S('app.positions.other.note', ''))}</span></div><div class="board${other.length > O_PAGE ? ' board--o' : ''}"><table class="tbl tbl--fixed" data-table>${TH(cols)}<tbody>${page('o', other, O_PAGE).map(row).join('')}</tbody></table></div>
+      ${other.length > O_PAGE ? `<div class="boardp__f"><span></span>${pagerHtml('o')}</div>` : ''}</section>`;
   }
 
   // ---- presets: tabs of presets, the editor (every field a labelled group), save / make main / delete -------------------------------
@@ -1023,7 +1050,7 @@
     const chips = CLASSES.map(([k, id, fb]) => { const on = (ED.classes || []).includes(k); return `<button class="chip chip--pick" type="button" data-btn="chip" data-cls="${k}" aria-pressed="${on}"><span class="chip__ck">${on ? ic('check') : ''}</span>${esc(S(id, fb))}</button>`; }).join('');
     const lev0 = +ED.leverage || 2, margin = money(Math.round(sz / lev0));
     const thUsd = th.kind === 'usd' ? +th.value : (th.value / 100) * sz;
-    const matchN = ST ? ST.pairs.filter((q) => q.liquid && (ED.classes || []).includes(q.cls) && (q.net / 100) * sz >= thUsd && (q.payback_h == null || q.payback_h <= +ED.max_payback_h)).length : null;
+    const matchN = ST ? prMatch(ED).length : null;
     const ownGate = gate() !== 'open' && tier() === 'free', holdGate = gate() !== 'open' && tier() !== 'whale';
     const offK = (k) => (ownGate && (k === 'th' || k === 'max_payback_h')) || (holdGate && k === 'hold_h');
     const field = (k, lb, val, help, unit, ext = '') => `<div class="grp" data-prox-group><label class="glabel" for="pr-${k}" id="prl-${k}" data-prox="label">${esc(lb)}</label>
@@ -1053,6 +1080,7 @@
         ${signedIn() ? `<button class="btn btn--primary" type="button" data-btn="primary" data-save>${esc(S('app.presets.save', 'Save preset'))}</button>` : WS.status === 'unconfigured' ? '' : `<button class="btn btn--primary" type="button" data-btn="primary" data-signin>${esc(S('app.signin.button', 'Sign in'))}</button>`}</div>
       <div class="boardp__f" id="prMsgRow" hidden><span class="t-small" id="prMsg" role="status">${esc('')}</span></div>`;
     bindPresets(el);
+    const pt = $('.ptabs', el); if (pt) { const f = () => moreHint(pt); pt.addEventListener('scroll', f, { passive: true }); f(); }
     const sv1 = $('[data-save]', el); if (sv1) sv1.disabled = !(ED.classes || []).length;
     fillPrLive();
   }
@@ -1165,11 +1193,11 @@
     else body = `<div class="acts"><button class="btn btn--primary" type="button" data-btn="primary" data-link>${esc(S('app.telegram.connect', 'Connect'))}</button></div>`;
     const top = openAlerts().find((a) => hasGap(alertNet(a)));
     const fP = (x) => (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(+x || 0).toFixed(4);
-    const fU = (x) => { const v = Math.abs(x); return (x < 0 ? '−$' : '$') + (v >= 100 ? Math.round(v).toLocaleString('en-US') : v >= 1 ? v.toFixed(2) : v.toFixed(3)); };
+    const fU = (x) => usd(+x || 0);
     const msg = (a) => { const pr = (signedIn() && main()) || defaultPreset(), pp = byKey()[a.key] || {}, st = pp.stab, net = alertNet(a), hv = a.hl_venue || (pp.hl && pp.hl.venue) || 'Hyperliquid';
       const vn = (v) => (v === 'lt' ? 'Lighter' : hv === 'Hyperliquid' ? 'Hyperliquid' : 'Hyperliquid · ' + hv), pb = a.payback_h_now ?? a.payback_h;
       return S('tg.alert', '{sym}', { sym: a.sym || PX.labelText(a), long_venue: vn(a.long), short_venue: vn(PX.other(a.long)), hl_rate: fP(a.last_f_hl ?? a.f_hl), lt_rate: fP(a.last_f_lt ?? a.f_lt), net_pct_h: fP(net),
-        usd_h: fU((+pr.size_usd || PX.PUB) * net / 100), size: fU(+pr.size_usd || PX.PUB), payback_h: pb != null && isFinite(pb) ? (+pb).toFixed(1) : '—', held: st && st.hours ? st.held : '—', preset: pr.name || S('app.presets.default_name', 'My preset') }); };
+        usd_h: fU((+pr.size_usd || PX.PUB) * net / 100), size: fU(+pr.size_usd || PX.PUB), payback_h: pb != null && isFinite(pb) ? (+pb).toFixed(1) : '\u0001', held: st && st.hours ? st.held : '\u0001', preset: pr.name || S('app.presets.default_name', 'My preset') }).split('\n').filter((l) => !l.includes('\u0001')).join('\n'); };
     const body3 = (a) => { const bl = msg(a).split(/\n\s*\n/), first = bl[0].split('\n');
       return `<div class="row gap-12">${coin(a, 'card')}<span class="t-name">${esc(first[0])}</span></div>${first.slice(1).map((l) => `<p class="t-body">${esc(l)}</p>`).join('')}${bl.slice(1).map((x) => `<p class="t-body">${x.split('\n').map(esc).join('<br>')}</p>`).join('')}
         <a class="btn btn--secondary" data-btn="secondary" href="${pairUrl(a.key)}">${esc(S('tg.alert.button', 'Trade it on Hyduo'))}</a>`; };
@@ -1177,7 +1205,7 @@
     const prev = top || !AL ? `<div class="tgprev" data-ctx="card"><span class="t-small">${esc(S('app.telegram.preview', "Here's what an alert looks like"))}</span>
       <div class="tgmsg">${top ? body3(top) : sk3}</div></div>` : '';
     panel.innerHTML = `<div class="panelx__h"><p class="t-body c-2">${esc(S('app.telegram.sub', ''))}</p>${PX.badge('holder')}</div>
-      <div class="tsteps${off || !signedIn() ? ' tsteps--off' : ''}">${step(1, S('app.telegram.steps.1', 'Press Connect'))}${step(2, S('app.telegram.steps.2', 'Open the bot and press Start'))}${step(3, S('app.telegram.steps.3', 'Alerts land in your chat'))}</div>
+      <div class="tsteps${off || !signedIn() ? ' tsteps--off' : ''}">${step(1, signedIn() ? S('app.telegram.steps.1_in', 'Press Connect') : S('app.telegram.steps.1', 'Sign in and press Connect'))}${step(2, S('app.telegram.steps.2', 'Open the bot and press Start'))}${step(3, S('app.telegram.steps.3', 'Alerts land in your chat'))}</div>
       ${body}<p class="t-small" id="tgMsg" role="status" hidden></p>${prev}<p class="t-small">${esc(S('app.telegram.never_dm', ''))}</p>`;
     const lk = $('[data-link]', panel); if (lk) lk.addEventListener('click', linkTg);
     const ul = $('[data-unlink]', panel); if (ul) ul.addEventListener('click', async () => {
@@ -1208,7 +1236,7 @@
   function fillSettings() {
     const el = $('#settings'); if (!el) return;
     const g = gate(), tr = tier();
-    const sec = (title, inner, id) => `<section class="panelx"${id ? ` id="${id}"` : ''}><h2 class="t-h3">${esc(title)}</h2>${inner}</section>`;
+    const sec = (title, inner, id) => `<section class="panelx"${id ? ` id="${id}"` : ''}>${inner.startsWith('<h2') ? '' : `<h2 class="t-h3">${esc(title)}</h2>`}${inner}</section>`;
     const wallet = signedIn()
       ? `<div class="stack gap-8"><span class="t-small">${esc(S('app.settings.wallet.address', 'Signed in as {address}', { address: '' }).trim())}</span><span class="t-num addr--full">${esc(WS.address || '')}</span></div><div class="acts"><button class="btn btn--secondary" type="button" data-btn="secondary" data-out>${esc(S('app.settings.signout', 'Sign out'))}</button></div>`
       : WS.status === 'unconfigured' ? `<p class="t-body c-2">${esc(S('app.signin.unconfigured', ''))}</p>`
@@ -1217,7 +1245,6 @@
       : `<div class="row gap-12">${PX.chipFor(tr)}</div>` + (ME && ME.value_usd != null ? `<p class="t-body">${esc(S('app.tier.value', '{value} held at the 7-day average', { value: usd(ME.value_usd) }))}</p>` : '')
         + (ME && ME.next && ME.next.need_usd != null ? `<p class="t-small">${esc(S('app.tier.next', '{need} more to reach {tier}', { need: usd(ME.next.need_usd), tier: PX.TIER_NAME[ME.next.tier] || '' }))}</p>` : '');
     const linkRow = (v, id) => `<dt class="t-body">${venue(v, 1)}<span>${esc(S(id, VN[v]))}</span>${v === 'lt' ? '<span class="t-small" id="fLt" hidden></span>' : ''}</dt><dd><a class="btn btn--row" data-btn="row" href="${v === 'hl' ? 'https://app.hyperliquid.xyz/portfolio' : 'https://app.lighter.xyz/portfolio'}" target="_blank" rel="noopener" aria-label="${esc(S('a11y.funds.' + v, VN[v]))}">${ic('ext')}</a></dd>`;
-    const tgOff = !!(CFG.features && CFG.features.telegram === false);
     el.innerHTML = sec(S('app.settings.wallet.title', 'Wallet'), wallet)
       + (signedIn() && (!CFG_IN || (CFG.features && CFG.features.oneclick)) ? sec(S('app.settings.keys.title', 'One-click keys'), `<div class="panelx__h"><p class="t-body c-2">${esc(S('app.settings.keys.body', ''))}</p>${gate() === 'open' ? hb('whale') : PX.badge('whale')}</div>
         <dl class="kv kv--mid"><dt class="t-body">${venue('hl', 1)}<span>${esc(S('app.settings.keys.hl', 'Hyperliquid key'))}</span></dt><dd class="dotline t-small" id="kHl">…</dd><dt class="t-body">${venue('lt', 1)}<span>${esc(S('app.settings.keys.lt', 'Lighter key'))}</span></dt><dd class="dotline t-small" id="kLt">…</dd></dl>
@@ -1225,11 +1252,20 @@
         <div class="acts"><button class="btn btn--primary" type="button" data-btn="primary" id="kOn" hidden>${esc(S('app.setup.title', 'Turn on one click'))}</button><button class="btn btn--bare" type="button" data-btn="bare" id="kRm">${esc(S('app.settings.keys.remove', 'Remove keys from this browser'))}</button></div><p class="t-small" id="kMsg"></p>`, 'keys') : '')
       + sec(S('app.settings.funds.title', 'Funds'), `<p class="t-body c-2">${esc(S('app.settings.funds.body', ''))}</p><dl class="kv kv--mid">${linkRow('hl', 'app.settings.funds.hl')}${linkRow('lt', 'app.settings.funds.lt')}</dl>`)
       + sec(S('app.settings.tier.title', 'Tier'), tierRows + `<a class="t-ui lnk" href="/token" style="align-self:flex-start">${esc(S('app.tier.cta', 'See tiers'))}<span class="ar" aria-hidden="true">→</span></a>`)
-      + sec(S('app.settings.telegram.title', 'Telegram'), `<p class="t-body c-2">${esc(tgOff ? S('app.telegram.unavailable', '') : !signedIn() ? S('app.telegram.card_signed_out', 'Sign in to send alerts from your main preset to Telegram.') : TGS && TGS.linked ? S('app.telegram.linked', '', { username: TGS.username || '' }) : S('app.telegram.card', ''))}</p>${tgOff ? '' : `<a class="btn btn--secondary" data-btn="secondary" href="/app/telegram" data-view="telegram" style="align-self:flex-start">${esc(TGS && TGS.linked ? S('app.telegram.title', 'Telegram') : S('app.settings.telegram.cta', 'Link Telegram'))}</a>`}`);
+      + sec(S('app.settings.telegram.title', 'Telegram'), tgCardHtml(), 'setTg');
     const o = $('[data-out]', el); if (o) o.addEventListener('click', () => W.signOut());
     if ($('#keys')) keysBlock();
     ltAccount();
   }
+  // the Telegram card of Settings: linked / not linked / signed out (Sign in, not a link to the Telegram page) / the bot paused
+  function tgCardHtml() {
+    const tgOff = !!(CFG.features && CFG.features.telegram === false), linked = !!(TGS && TGS.linked);
+    const txt = tgOff ? S('app.telegram.unavailable', '') : !signedIn() ? S('app.telegram.card_signed_out', 'Sign in to send alerts from your main preset to Telegram.') : linked ? S('app.telegram.linked', '', { username: TGS.username || '' }) : S('app.telegram.card', '');
+    const act = tgOff ? '' : !signedIn() ? (WS.status === 'unconfigured' ? '' : `<button class="btn btn--secondary" type="button" data-btn="secondary" data-signin style="align-self:flex-start">${esc(S('app.signin.button', 'Sign in'))}</button>`)
+      : `<a class="btn btn--secondary" data-btn="secondary" href="/app/telegram" data-view="telegram" style="align-self:flex-start">${esc(linked ? S('app.settings.telegram.manage', 'Manage Telegram') : S('app.settings.telegram.cta', 'Link Telegram'))}</a>`;
+    return `<h2 class="t-h3">${esc(S('app.settings.telegram.title', 'Telegram'))}</h2><p class="t-body c-2 tgname">${esc(txt)}</p>${act}`;
+  }
+  function tgCard() { const el = $('#setTg'); if (!el) return; const h = tgCardHtml(); if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; } }
   async function ltAccount() {
     const el = $('#fLt'); if (!el || !signedIn() || W.dev) return;
     try {
@@ -1303,20 +1339,22 @@
   function pairsSheet() {
     const d = PXT.show(`<h2 class="t-h3">${esc(S('pairs.filter.button', 'Filters'))}</h2>`, `<div class="stack gap-24 pfs"><div class="seg filters__cls filters__cls--wrap" role="group" aria-label="${esc(S('pairs.filter.button', 'Filters'))}">${pChips()}</div>
       <div class="stack gap-16">${liqHtml()}<p class="t-small c-2">${esc(S('pairs.filter.liquid_help', ''))}</p></div></div>`);
-    $$('[data-pc]', d).forEach((b) => b.addEventListener('click', () => { pairsCls = b.dataset.pc; $$('[data-pc]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.pc === pairsCls))); PG.p = 0; pfRedraw(); fillPairs(); }));
-    $('#pLiq', d).addEventListener('click', (e) => { pairsLiquid = !pairsLiquid; e.currentTarget.setAttribute('aria-checked', String(pairsLiquid)); pfRedraw(); fillPairs(); });
+    $$('[data-pc]', d).forEach((b) => b.addEventListener('click', () => { pairsCls = b.dataset.pc; $$('[data-pc]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.pc === pairsCls))); PG.p = 0; pairsFollow = true; pfRedraw(); fillPairs(); }));
+    $('#pLiq', d).addEventListener('click', (e) => { pairsLiquid = !pairsLiquid; e.currentTarget.setAttribute('aria-checked', String(pairsLiquid)); pairsFollow = true; pfRedraw(); fillPairs(); });
     d.addEventListener('close', () => { const b = $('#pF'); if (b) b.focus(); }, { once: true });
     fillPairs();
   }
   // the class chips scroll sideways when they don't fit: the side with more chips fades (data-more = l / r), nothing else changes
-  function clsHint() { const c = $('.filters__cls'); if (!c) return; const m = []; if (c.scrollLeft > 1) m.push('l'); if (c.scrollLeft + c.clientWidth < c.scrollWidth - 1) m.push('r'); const v = m.join(' '); if ((c.dataset.more || '') !== v) c.dataset.more = v; }
-  addEventListener('resize', clsHint, { passive: true });
+  function moreHint(c) { if (!c) return; const m = []; if (c.scrollLeft > 1) m.push('l'); if (c.scrollLeft + c.clientWidth < c.scrollWidth - 1) m.push('r'); const v = m.join(' '); if ((c.dataset.more || '') !== v) c.dataset.more = v; }
+  function clsHint() { moreHint($('.filters__cls')); }
+  addEventListener('resize', () => { clsHint(); moreHint($('.ptabs')); }, { passive: true });
   function bindPairs() {
     const cc = $('.filters__cls'); if (cc) cc.addEventListener('scroll', clsHint, { passive: true });
-    $$('[data-pc]').forEach((b) => b.addEventListener('click', () => { pairsCls = b.dataset.pc; $$('[data-pc]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); PG.p = 0; fillPairs(); }));
-    const lq = $('#pLiq'); if (lq) lq.addEventListener('click', (e) => { pairsLiquid = !pairsLiquid; e.currentTarget.setAttribute('aria-checked', String(pairsLiquid)); fillPairs(); });
+    $$('[data-pc]').forEach((b) => b.addEventListener('click', () => { pairsCls = b.dataset.pc; $$('[data-pc]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); PG.p = 0; pairsFollow = true; fillPairs(); }));
+    const lq = $('#pLiq'); if (lq) lq.addEventListener('click', (e) => { pairsLiquid = !pairsLiquid; e.currentTarget.setAttribute('aria-checked', String(pairsLiquid)); pairsFollow = true; fillPairs(); });
     const pf = $('#pF'); if (pf) pf.addEventListener('click', pairsSheet);
     $('#pQ').addEventListener('input', (e) => { pairsQ = e.target.value; PG.p = 0; fillPairs(); });
+    $('#pQ').addEventListener('change', () => { pairsFollow = true; fillPairs(); });
   }
   function fillPairs() {
     const el = $('#pRows'); if (!el) return;
@@ -1335,7 +1373,7 @@
     const shown = page('p', ps, P_PAGE);
     const hot = esc(S('pairs.hot', 'Above the alert level'));
     const row = (p) => { const gap = hasGap(p.net), lev = PX.levMax(p), v = perH(p.net);
-      const cell = { m: `<td data-col="m"><span class="mkt">${coin(p)}<span class="nm"><span class="row gap-8"><span class="t-name">${label(p)}</span>${PX.bk(p, ST.pairs)}${p.hot && p.liquid ? `<span class="lidot" data-tip="${hot}">${dot('acc')}</span>` : ''}</span>${gap ? `<span class="row gap-8 nm__l2">${legs(p.long)}</span>` : ''}</span></span></td>`,
+      const cell = { m: `<td data-col="m"><span class="mkt">${coin(p)}<span class="nm"><span class="row gap-8"><span class="t-name">${lbw(p)}</span>${PX.bk(p, ST.pairs)}${p.hot && p.liquid ? `<span class="lidot" data-tip="${hot}">${dot('acc')}</span>` : ''}</span>${gap ? `<span class="row gap-8 nm__l2">${legs(p.long)}</span>` : ''}</span></span></td>`,
         x: `<td data-col="x" class="r"><span class="t-num">${lev ? lev + '×' : '—'}</span></td>`, h: `<td data-col="h" class="r"><span class="t-num">${pct(p.hl.f)}</span></td>`, l: `<td data-col="l" class="r"><span class="t-num">${pct(p.lt.f)}</span></td>`,
         g: `<td data-col="g" class="r">${gfig(gap ? esc(S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(v) })) : '—', gap ? PX.gc(v) : 'c-3', pct(p.net))}</td>`,
         p: `<td data-col="p" class="r"><span class="t-num">${gap ? hrs(p.payback_h) : '—'}</span></td>` };
@@ -1344,6 +1382,8 @@
     // row taps: delegated (below)
     const sig = pairsCls + '|' + pairsQ + '|' + pairsLiquid; if (fillPairs.sig != null && fillPairs.sig !== sig) PX.say(S('a11y.pairs.count', '{n} markets shown', { n: ps.length })); fillPairs.sig = sig;
     if (!pairSel && shown[0]) pairSel = shown[0].key;
+    if (pairsFollow) { pairsFollow = false; if (shown[0] && !ps.some((q2) => q2.key === pairSel)) { pairSel = shown[0].key; $$('#pRows tr[data-key]').forEach((r) => r.setAttribute('aria-current', String(r.dataset.key === pairSel))); } }
+    if (!shown.length) { tbHide(); return; }
     pairDetail(true);
   }
   function pairDetail(quiet) {
@@ -1355,7 +1395,7 @@
     const drawDet = () => { if (det) { det.hidden = false; put(det, detailHtml(a, c ? c.pair || p : p, c ? c.hours || [] : null)); } };
     if (wide() || quiet) drawDet();
     // phone / tablet opening the sheet: the ticket lives in the sheet; the page's own ticket is not redrawn under it (it follows on the next quiet pass)
-    const host = wide() || quiet ? $('#tkHost') : null; if (host) { const sig = JSON.stringify([p.key, p.net, gate(), tier(), PX.ticketPreset(main())]); if (host.dataset.sig !== sig) { host.dataset.sig = sig; PX.ticket(host, p, { preset: main(), tier: tier(), onOpen: (c) => openBoth({ ...a, ended_at: null }, c), onChange: () => { host.dataset.sig = ''; } }); } }
+    const host = wide() || quiet ? $('#tkHost') : null; if (host) { const sig = JSON.stringify([p.key, p.net, gate(), tier(), PX.ticketPreset(main())]); if (host.dataset.sig !== sig) { host.dataset.sig = sig; PX.ticket(host, p, { preset: main(), tier: tier(), onOpen: (c) => openBoth({ ...a, ended_at: null }, c), onChange: () => { host.dataset.sig = ''; tbRedraw(); } }); } }
     // phone / tablet: the trade bar carries the selected market; a row or the bar opens the detail + ticket sheet
     const sheet = () => { const cc = PCACHE[p.key] && PCACHE[p.key].d; openSheet({ ...a, ended_at: null }, cc ? cc.pair || p : p, cc ? cc.hours || [] : null); };
     tradebar({ ...a, ended_at: null }, p, sheet);
@@ -1383,7 +1423,7 @@
     openedFromLink = true;
     const a = AL.find((x) => x.key === key && x.ended_at == null);
     const p = byKey()[key];
-    if (a) { selId = a.id; fillAlerts(false); openBoth(a); } else if (p) openBoth({ key: p.key, sym: p.sym, label: p.label, cls: p.cls, long: p.long, net: p.net, payback_h: p.payback_h, hl_venue: p.hl.venue, ended_at: null });
+    if (a) { selId = a.id; fillAlerts(false); openBoth(a); } else if (p) { pinKey = key; fillAlerts(false); } if (!a && p) openBoth({ key: p.key, sym: p.sym, label: p.label, cls: p.cls, long: p.long, net: p.net, payback_h: p.payback_h, hl_venue: p.hl.venue, ended_at: null });
   }
 
   // ---- toasts: fixed stack (bottom-right; above the tab bar on phones) — never moves the page ------------------------------------------

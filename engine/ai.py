@@ -7,7 +7,8 @@ advice, yearly figures and dollar promises. The browser never talks to OpenRoute
 Env: OPENROUTER_API_KEY (absent = «off»), FT_AI_DAILY_USD (global spend cap per UTC day, default 3), FT_AI_FREE / FT_AI_HOLDER /
 FT_AI_WHALE (questions per UTC day, default 3 / 20 / 200), FT_AI_BASE_URL (tests: a fake OpenRouter), FT_AI_TIMEOUT_S (default 12).
 Counters per UTC day live in SQLite (store.db): by wallet when signed in, by IP when not (IPv6 by /64), so a new browser does not
-reset them. An answer is cached 60 s per (market, model, view); a cached answer costs no question and no money."""
+reset them. An answer is cached 60 s per (market, model, view, size bucket); a cached answer costs no question and no money.
+The $ figures (gap per hour, round-trip fees) are on the ticket's size per leg (size_usd, $10…$1,000,000, default $10,000)."""
 from __future__ import annotations
 
 import ipaddress
@@ -44,7 +45,9 @@ MAX_TOKENS = 400            # a hard cap, not a target: answers are 136-283 toke
 TEMPERATURE = 0.2
 CACHE_S = 60
 MAX_INFLIGHT = 6
-SIZE = 10000                # the public size: $ / h on $10,000 a leg, as on every public page
+SIZE = 10000                # the public size: $ / h on $10,000 a leg, as on every public page; the default when the ticket sends none
+SIZE_MIN, SIZE_MAX = 10, 1_000_000
+CHIPS = (1000, 5000, 10000, 25000)  # the ticket's quick sizes (core.js SIZES)
 VN = {"hl": "Hyperliquid", "lt": "Lighter"}
 CLS = {"crypto": "crypto", "stock": "stock", "commodity": "commodity", "fx": "index or FX"}
 
@@ -198,7 +201,23 @@ def streak(hours: list[dict]) -> int:
     return n
 
 
-def facts(doc: dict, now: float | None = None, size: int = SIZE) -> dict | None:
+def size_of(v) -> float:
+    """The ticket's size per leg from the request: a finite number (not a bool, not a string), clamped to $10…$1,000,000, in cents.
+    Anything else -> the public $10,000."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v <= 0:
+        return float(SIZE)
+    return round(float(min(max(float(v), SIZE_MIN), SIZE_MAX)), 2)
+
+
+def size_bucket(size: float) -> float:
+    """The cache bucket of a size: the four quick sizes exactly, any other size at 2 significant digits ($1,350 -> $1,400)."""
+    if size in CHIPS:
+        return float(size)
+    e = math.floor(math.log10(size)) - 1
+    return float(round(size / 10 ** e) * 10 ** e)
+
+
+def facts(doc: dict, now: float | None = None, size: float = SIZE) -> dict | None:
     """The facts for one market from its /api/pair document (the viewer's own view): every number a ready string with units.
     None when there is no live (or delayed) pair to explain."""
     p = doc.get("pair")
@@ -207,7 +226,7 @@ def facts(doc: dict, now: float | None = None, size: int = SIZE) -> dict | None:
     now = now or time.time()
     hl, lt = p["hl"], p["lt"]
     net = float(p["net"])
-    gap = net > 0 and net / 100 * size >= 0.005
+    gap = net > 0 and net / 100 * SIZE >= 0.005       # is there a gap: on the public size, the same answer at any ticket size
     long, short = p.get("long") or "hl", p.get("short") or "lt"
     hours = (doc.get("hours") or [])[-24:]
     stab = p.get("stab") or {}
@@ -245,7 +264,7 @@ def facts(doc: dict, now: float | None = None, size: int = SIZE) -> dict | None:
     f["leverage"] = f"Max leverage: Hyperliquid {hl.get('maxlev') or '—'}×, Lighter {lt.get('maxlev') or '—'}×. Each leg has its own margin and liquidates on its own exchange"
     if p.get("stale"):
         f["stale"] = "These numbers are not fresh: one exchange has not answered recently"
-    return {"key": p["key"], "delayed": delayed, "as_of": as_of, "as_of_txt": clock(as_of) if as_of else None, "gap": gap,
+    return {"key": p["key"], "size": size, "delayed": delayed, "as_of": as_of, "as_of_txt": clock(as_of) if as_of else None, "gap": gap,
             "view": doc.get("view") or ("free" if delayed else "full"), "lines": f}
 
 
@@ -352,21 +371,25 @@ def status(tier: str, who: str, now: float | None = None) -> dict:
             "models": [_model_doc(k) for k in MODELS], "default": DEFAULT}
 
 
-def explain(doc: dict, mk: str, tier: str, who: str, site: str = "", brand: str = "", now: float | None = None) -> dict:
-    """The answer document: state ok | off | nodata | limit | resting | busy | error (+ lines, model, as_of, quota)."""
+def explain(doc: dict, mk: str, tier: str, who: str, site: str = "", brand: str = "", now: float | None = None, size=None) -> dict:
+    """The answer document: state ok | off | nodata | limit | resting | busy | error (+ lines, model, as_of, size_usd, quota).
+    size: the ticket's size per leg (raw from the request; size_of validates it)."""
     now = now or time.time()
     m = _model_doc(mk)
-    base = {"model": m, "at": now}
+    size = size_of(size)
+    base = {"model": m, "at": now, "size_usd": size}
     if not enabled():
         return {**base, "state": "off", **quota(tier, who, now)}
-    fx = facts(doc, now)
+    fx = facts(doc, now, size)
     if fx is None:
         return {**base, "state": "nodata", **quota(tier, who, now)}
     head = {**base, "view": fx["view"], "delayed": fx["delayed"], "as_of": fx["as_of"], "as_of_txt": fx["as_of_txt"]}
-    ck = (fx["key"], mk, fx["view"])
+    # one cache slot per size bucket (no slot per cent typed); its answer is reused only for the same exact size, so the $ in the text
+    # is always the ticket's own — another size in the bucket asks again and takes the slot
+    ck = (fx["key"], mk, fx["view"], size_bucket(size))
     with _lock:
         hit = _cache.get(ck)
-        if hit and now - hit[0] < CACHE_S:
+        if hit and now - hit[0] < CACHE_S and hit[1].get("size_usd") == size:
             return {**hit[1], "cached": True, **quota(tier, who, now)}
         q = quota(tier, who, now)
         if q["left"] <= 0:

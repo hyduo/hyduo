@@ -91,7 +91,6 @@
 .gs__ring{flex:none;display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--line-2);color:var(--ink-0)}
 .gs__i.done{color:var(--t-1)}
 .gs__i.done .gs__ring{background:var(--t-1)}
-.gs__i > span{text-wrap:balance}
 .gs__ring .ui{width:16px;height:16px}
 /* phone: «Get set up» is one line — the label, the next step, Hide — so the first screen reaches the gaps */
 @media (max-width:767px){
@@ -321,15 +320,7 @@ html.si .pre-si,html[data-v]:not([data-v="alerts"]):not([data-v="pairs"]) .pre-s
 @media (max-width:767px){.ahead__meta{flex-direction:column;align-items:flex-start}}
 @media (max-width:767px){.ck__it{grid-template-columns:auto minmax(0,1fr)}.ck__rl,.ck__sec > [data-col="r"]{display:none}.ck__sec{grid-template-columns:32px minmax(0,1fr)}}
 
-/* the phone / tablet ticket sheet: the market, both legs, the gap now and «Open both legs» come first; size, leverage, the numbers and
-   the details follow. The ticket keeps its own panel
-   inside the sheet. */
-#tkSheet .tk > *{order:5}
-#tkSheet .tk > .tk__mk{order:0}
-#tkSheet .tk > .tk__legs{order:1}
-#tkSheet .tk > .tk__collect,#tkSheet .tk > .tk__collect + p.t-small{order:2}
-#tkSheet .tk > [data-tkgo],#tkSheet .tk > .tk__gate{order:3}
-#tkSheet .tk > .tk__note{order:4}
+/* the phone / tablet ticket sheet: the ticket in its own order (size, legs, leverage, the gap, the action) — the same as on /pair */
 /* a focused board row: the ring sits inside the row (never cut by the table) */
 tr.is-link:focus-visible{outline-offset:-2px}
 /* the search field focus: a 2 px accent ring */
@@ -533,9 +524,85 @@ tr.is-link:focus-visible{outline-offset:-2px}
 @media (max-width:767px){.ck__it .legs__t{display:none}}
 /* All markets ≥ 768: the five class chips fit the row (12 px side padding), no sideways scroll at 1440–2560 */
 @media (min-width:768px){.filters__cls:not(.filters__cls--wrap) > button{padding-inline:12px}}
-/* presets on phones: the market chips two by two, each half the row */
-@media (max-width:767px){.editor .chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.editor .chips > .chip{justify-content:flex-start}}
-/* «Commodities» needs 164 px with its check box: below 414 the 2 × 2 grid is too narrow, one chip per row */
-@media (max-width:413px){.editor .chips{grid-template-columns:minmax(0,1fr)}}
 /* hints and step lines: no one-word last line */
 .hint,.tstep > .t-ui{text-wrap:pretty}
+/* boards ≥ 1024: the first column starts on the block's 24 px text edge (tabs, filters and footer start there too) */
+@media (min-width:1024px){.boardp .tbl--fixed th:first-child,.boardp .tbl--fixed td:first-child{padding-left:24px}}
+/* side menu tier card: no one-word last line at 1024 */
+#side .tcard .t-small{text-wrap:pretty}
+/* «Get set up» steps: a wrapped step name never leaves one short word on its own line */
+.gs__i > span{text-wrap:balance}
+/* ---------- r5 (29.11): four board cards above the trade bar on phones (360–414), signed in and out ---------- */
+@media (max-width:767px){
+  .ashell{padding-top:12px}
+  /* the boards' head is one line: the title and the freshness line beside it (a long venue warning drops under the title) */
+  #main:is([data-v="alerts"],[data-v="pairs"]) .ahead{flex-direction:row;flex-wrap:wrap;align-items:baseline;column-gap:16px;row-gap:12px}
+  #vs{min-height:max(20px, calc(var(--fs-small) * 1.45))}
+  /* sign in on phones: the title and the button on one line (the reassurance stays for screen readers) */
+  .banner--line[data-ban="signin"] .banner__t > .t-small{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+  /* the cards' column heads: one 44 px line (the label and the sort arrow keep 12 px from both rules) */
+  .boardp .tbl--fixed thead th{height:44px;padding-block:12px}
+  /* signed in, the tabs sit right above the heads: 48 px heads keep the tab's 16 px to the head text; 16 + 4 px under the page title */
+  #alBoard:not(.al--solo) .tbl--fixed thead th{height:48px;padding-block:16px 12px}
+  #alBoard:not(.al--solo){margin-top:4px}
+  /* the cards: 12 px from the rules to the lines (two lines + 12 between them = 74 + 1) */
+  .tbl--fixed tbody tr{height:74px}
+  .tbl--fixed td{padding-block:12px}
+  /* the unit line under the tabs goes: the size is in the ticket, the trade bar and each card's accessible name */
+  #alUnit{display:none}
+  .filters--ph{padding-block:12px}
+  /* signed in: «Get set up» / the main preset follow the board (the board starts right under the head) */
+  #view > #strips{order:1}
+  #view > .amore > *,#view > #detail{order:2}
+  /* exact pages under the 44 px head: 6 / 10 cards of 74 + 1 */
+  .board--al,.board--o{height:494px}
+  #alBoard:not(.al--solo) .board--al{height:498px}
+  .board--p{height:794px}
+}
+/* r5: Same side — a 71 px bar (24 hours as 2 px ticks drawn 1:1, was 1 px in 48); its words «23/24 h» next to it wherever the board has the room (≥ 900);
+   Fees covered keeps 24 px from Gap / h (the column takes 20 px from the market column) */
+.boardp{container-type:inline-size}
+.stcell > .stw{display:none}
+@media (min-width:768px){
+  .stcell > .steady{width:71px}
+  #alT col.w-pb{width:136px}
+}
+@container (min-width:900px){
+  #alT col.w-st{width:200px}
+  .stcell{flex-wrap:nowrap}
+  .stcell > .stw{white-space:nowrap}
+  .stcell > .stw{display:inline}
+}
+/* 320–359: the tab bar sizes each item to its label (five labels never touch); the delay badge leaves the cards (the banner and the
+   card's accessible name say it) */
+@media (max-width:359px){
+  .tabbar__in{grid-template-columns:repeat(5,minmax(max-content,1fr));padding-inline:8px}
+  .tbl .nm .dly{display:none}
+  /* the gap column gives the market 16 px: a name and its deployer chip stay on one line (the chip wrapped alone: 110 px cards next to 83) */
+  .tbl .w-fig,:is(#alT,#pT) col.w-fig{width:112px}
+}
+/* r5: the sheet — the market is named in the sheet's head (name · coin · chip, as on /pair), so the ticket's own market line goes */
+#tkSheet .tk > .tk__mk{display:none}
+.pager[hidden]{display:none}
+/* positions on phones: «Result so far» fits its column head */
+@media (max-width:767px){#poT col.w-fig{width:144px}}
+/* Telegram linked on phones: the name takes the full width, the Unlink button its own line */
+@media (max-width:767px){#tgp .tgl-row{grid-template-columns:minmax(0,1fr)}#tgp .tgl-row > .btn{justify-self:start}}
+#tgp .tgl-row > .t-body,.tgname{overflow-wrap:anywhere;min-width:0}
+/* preset tabs that don't fit: the side with more fades */
+.ptabs[data-more="r"]{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent)}
+.ptabs[data-more="l"]{-webkit-mask-image:linear-gradient(90deg,transparent,#000 48px);mask-image:linear-gradient(90deg,transparent,#000 48px)}
+.ptabs[data-more="l r"]{-webkit-mask-image:linear-gradient(90deg,transparent,#000 48px,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(90deg,transparent,#000 48px,#000 calc(100% - 48px),transparent)}
+/* ⌘K on phones: the panel ends above the browser's own toolbar */
+@media (max-width:767px){.ck__p{height:calc(100dvh - 32px)}}
+/* presets ≥ 768: Hold time is a number field, as wide as the fields of the two-column rows above it */
+@media (min-width:768px){#prBody .editor > .grp{width:calc(50% - 12px)}}
+/* r5: the rail ticket (≥ 1440) fits the window: a tighter rhythm, and the rail stays in view, scrolling
+   inside itself when the Whale lock and Ask AI make it taller than the window (the page never moves under it) */
+@media (min-width:1440px){
+  .rail{position:sticky;top:104px;max-height:calc(100vh - 120px);overflow-y:auto;overscroll-behavior-y:auto;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
+  .rail .tk{gap:12px}
+  .rail .tk__well{row-gap:16px}
+  .rail .tk__note{margin-top:4px}
+  .rail .tk__gate{gap:12px}
+}

@@ -183,7 +183,7 @@
   }
   const tokenIcon = (size = 'row') => coin({ sym: 'HYDUO' }, size);
   const dexOf = (m) => DEX[m.hl_venue || (m.hl && m.hl.venue)] || null;
-  const dex = (m) => { const d = dexOf(m); if (!d) return ''; const t = S('tip.dex', 'Listed on Hyperliquid by {dex}.', { dex: m.hl_venue || (m.hl && m.hl.venue) || d });
+  const dex = (m) => { const d = dexOf(m); if (!d) return ''; const t = S('tip.dex', 'Listed on Hyperliquid by {dex}.', { dex: m.hl_venue || (m.hl && m.hl.venue) || d }).replace(/HIP-(\d)/g, 'HIP\u2011$1');
     return `<span class="dex" data-tip="${esc(t)}" role="img" aria-label="${esc(d + ' (' + t + ')')}">${d}</span>`; };
   const VN = { hl: 'Hyperliquid', lt: 'Lighter' };
   const VSRC = { hl: '/img/hyperliquid.svg', lt: '/img/lighter.svg' };
@@ -290,7 +290,8 @@
     let r = ''; for (let i = 0; i < n; i++) r += `<rect x="${i * 4}" y="0" width="2" height="16"${i < held ? ' class="on"' : ''}${i >= h ? ' opacity=".35"' : ''}/>`;
     return `<svg class="steady" viewBox="0 0 ${n * 4 - 2} 16" preserveAspectRatio="none" data-chart role="img" aria-label="${esc(S('steady.full', 'Same side: {held} of the last {hours} h', { held, hours: h }))}">${r}</svg>`;
   }
-  const steadyTxt = (sb) => (sb && sb.hours ? S('steady.cell', '{held} of {hours} h', { held: sb.held, hours: sb.hours }).replace(/ h$/, ' h') : '—');
+  // the cell form is a figure in the num role: «20/24 h» (a mono «of» read as letter-spaced; r4 pages #12); the full sentence stays in aria
+  const steadyTxt = (sb) => (sb && sb.hours ? sb.held + '/' + sb.hours + '\u00a0h' : '—');
   // a thin sparkline of the gap over settled hours (hours = [{ts, net}])
   function spark(hours, w = 120, h = 32) {
     const v = (hours || []).map((x) => +x.net).filter(isFinite); if (v.length < 2) return '';
@@ -412,7 +413,7 @@
         <div class="stack gap-16" style="--ct:1/5;--cd:1/5">${brandLink('/')}<p class="t-small">${esc(S('footer.tagline', ''))}</p>${built('footer.built', 't-small')}</div>
         <nav class="foot__links" style="--c:1/3;--ct:5/7;--cd:6/8" aria-label="${esc(S('a11y.nav.footer', 'Site links'))}"><a class="t-ui" href="/app">${esc(S('footer.links.app', 'App'))}</a><a class="t-ui" href="/app/pairs">${esc(S('footer.links.pairs', 'All markets'))}</a><a class="t-ui" href="/token">${esc(S('footer.links.token', 'Token'))}</a><a class="t-ui" href="/faq">${esc(S('footer.links.faq', 'FAQ'))}</a><a class="t-ui" href="/roadmap">${esc(S('footer.links.roadmap', 'Roadmap'))}</a></nav>
         <nav class="foot__links" style="--c:3/5;--ct:7/9;--cd:8/10" aria-label="${esc(S('a11y.nav.footer_dev', 'Developers and community'))}"><a class="t-ui" href="/developers">${esc(S('footer.links.developers', 'Developers'))}</a><a class="t-ui foot__gh" href="${GHURL}" target="_blank" rel="noopener"><span>${esc(S('footer.links.github', 'GitHub'))}</span>${GHMARK}</a><span class="tgbot"></span>${XH ? `<a class="t-ui" href="${xUrl()}" target="_blank" rel="noopener">${esc(S('footer.links.x', 'X'))}</a>` : ''}</nav>
-        <div class="stack gap-16" style="--ct:1/9;--cd:10/13">${withToken(ca ? `<span class="t-small">${esc(S('foot.ca_live', 'Contract address'))}</span>` : `<a class="t-small lnk foot__ca" href="/token">${esc(S('foot.ca', 'Contract address: at launch'))}</a>`)}${ca ? `<div class="foot__addr">${addrHtml(ca)}<button class="btn btn--row" type="button" data-btn="row" data-copyca aria-label="${esc(S('a11y.ca.copy', 'Copy the contract address'))}">${ic('copy')}<span data-cl>${esc(S('tiers.ca.copy', 'Copy'))}</span></button></div>` : ''}</div>
+        ${here === 'token' ? '' : `<div class="stack gap-16" style="--ct:1/9;--cd:10/13">${withToken(ca ? `<span class="t-small">${esc(S('foot.ca_live', 'Contract address'))}</span>` : `<a class="t-small lnk foot__ca" href="/token">${esc(S('foot.ca', 'Contract address: at launch'))}</a>`)}${ca ? `<div class="foot__addr">${addrHtml(ca)}<button class="btn btn--row" type="button" data-btn="row" data-copyca aria-label="${esc(S('a11y.ca.copy', 'Copy the contract address'))}">${ic('copy')}<span data-cl>${esc(S('tiers.ca.copy', 'Copy'))}</span></button></div>` : ''}</div>`}
       </div>
       <div class="foot__legal stack gap-12"><p class="t-small">${esc(S('footer.facts', ''))} ${esc(S('footer.data', ''))}</p><p class="t-small">${esc(S('footer.independent', ''))}</p><p class="t-small">${esc(S('footer.risk', ''))}</p><p class="t-small c-3">${esc(S('footer.credit', ''))}</p><p class="t-small c-3">${esc(S('footer.copyright', '© 2026 {brand}'))}</p></div></div>`;
     const tg = (c) => {
@@ -491,6 +492,8 @@
   const ticketPreset = (def) => { const t = store.get(TK_K, null); const d = def || { size_usd: PUB, leverage: 2 }; return { size_usd: t && +t.size_usd > 0 ? +t.size_usd : +d.size_usd || PUB, leverage: t && +t.leverage > 0 ? +t.leverage : +d.leverage || 2 }; };
   // the ticket's «Details» (numbers, the size line, the risk line): one open / closed state for every ticket on the page
   let TK_MORE = false;
+  const gateShort = () => { const t = S('app.open.gate_short', ''); if (t) return t; const g = S('app.open.gate', 'One click on both legs needs Whale.'), m = g.match(/Whale:\s*(.+?)\.?$/);
+    return m ? 'Whale only · ' + m[1] : g; };
   // a data poll never re-creates a ticket the visitor is working in: while a field inside it has focus (or holds a value not yet
   // valid, its hint on screen), or the keyboard is on one of its controls, a poll on the same market patches only the live numbers
   // in place (rates, you get / pay, the gap's $ / h, fees, price gap, fees covered); a change that needs another layout (the gap
@@ -503,6 +506,8 @@
   const tkEditing = (host) => { const a = document.activeElement;
     if (a && a !== document.body && host.contains(a) && (a.tagName === 'INPUT' || a.matches(':focus-visible'))) return true;
     const f = $('#tkMg', host); return !!(f && f.closest('.field') && f.closest('.field').classList.contains('field--err')); };
+  // what a leg gets or pays per hour: a rate that rounds to 0.0000 % is «≈ 0» (never «you pay 0.0000%» — r5 ticket #10)
+  const tkYou = (gets) => (Math.abs(gets) < 0.00005 ? S('app.alerts.detail.zero', '≈ 0% / h') : gets > 0 ? S('app.alerts.detail.receive', 'you get {r}% / h', { r: Math.abs(gets).toFixed(4) }) : S('app.alerts.detail.pay', 'you pay {r}% / h', { r: Math.abs(gets).toFixed(4) }));
   function ticket(host, p, o = {}) {
     if (!host) return;
     const st = host._tk;
@@ -527,8 +532,7 @@
     const net = st.net, gap = st.gap, pb = st.pb, sz = st.bad ? null : st.sz;
     ['hl', 'lt'].forEach((v) => { const f = tkF(p, v); set('r-' + v, pct(f));
       const y = $(`[data-tk="you-${v}"]`, host); if (!y || f == null) return; const gets = v === st.long ? -f : f;
-      const t = gets >= 0 ? S('app.alerts.detail.receive', 'you get {r}% / h', { r: Math.abs(gets).toFixed(4) }) : S('app.alerts.detail.pay', 'you pay {r}% / h', { r: Math.abs(gets).toFixed(4) });
-      if (y.textContent !== t) y.textContent = t; y.classList.toggle('c-dn', gets < 0); });
+      const t = tkYou(gets); if (y.textContent !== t) y.textContent = t; y.classList.toggle('c-dn', gets <= -0.00005); });
     set('usdl', p && p.delayed && p.as_of ? S('calc.per_h_asof', 'Gap at {time} UTC', { time: clock(p.as_of).replace(' UTC', '') }) : S('calc.per_h', 'The gap now'));
     const ue = $('[data-tk="usd"]', host);
     if (ue) { const v = gap && sz != null ? (net / 100) * sz : null, t = v != null ? S('calc.per_h_val', '{usd_h} / h', { usd_h: usd(v) }) : '—', c = 't-numl ' + (gap ? (v != null ? gc(v) : 'c-3') : 'c-3');
@@ -556,7 +560,7 @@
     const legRow = (v, side) => { const f = fr(v), gets = f == null ? null : side === 'long' ? -f : f;
       // no gap: neither leg is a long or a short yet, and there is nothing to get or pay — the rate only
       if (p && !gap) return `<div class="tk__leg tk__leg--flat">${vname(v, '24')}<span class="t-num tk__rate" data-tk="r-${v}">${pct(f)}</span></div>`;
-      return `<div class="tk__leg">${tag(side)}${vname(v, '24')}<span class="t-num tk__rate" data-tk="r-${v}">${pct(f)}</span><span class="t-small tk__you ${gets != null && gets < 0 ? 'c-dn' : ''}"${gets == null ? '' : ` data-tk="you-${v}"`}>${gets == null ? (p ? '' : '<span class="sk sk--txt" data-skeleton>&nbsp;</span>') : esc(gets >= 0 ? S('app.alerts.detail.receive', 'you get {r}% / h', { r: Math.abs(gets).toFixed(4) }) : S('app.alerts.detail.pay', 'you pay {r}% / h', { r: Math.abs(gets).toFixed(4) }))}</span></div>`; };
+      return `<div class="tk__leg">${tag(side)}${vname(v, '24')}<span class="t-num tk__rate" data-tk="r-${v}">${pct(f)}</span><span class="t-small tk__you ${gets != null && gets <= -0.00005 ? 'c-dn' : ''}"${gets == null ? '' : ` data-tk="you-${v}"`}>${gets == null ? (p ? '' : '<span class="sk sk--txt" data-skeleton>&nbsp;</span>') : esc(tkYou(gets))}</span></div>`; };
     const mode = store.get(TK_M, 'size') === 'margin' ? 'margin' : 'size', lev = pr.leverage;
     const mg = mode === 'margin' ? cents(Math.max(10, +store.get(TK_G, 0) || Math.round(pr.size_usd / lev))) : null;
     const sz = mode === 'margin' ? cents(mg * lev) : pr.size_usd, fees = sz * takers(p) / 100;
@@ -575,12 +579,12 @@
       <div class="tk__legs">${legRow(long, 'long') + legRow(short, 'short')}</div>
       <div class="tk__lev"><div class="tk__levh"><span class="t-ui">${esc(S('calc.leverage', 'Leverage'))}</span>${mx || !p ? `<span class="t-small"${mx ? ' data-tk="max"' : ''}>${esc(S('calc.max', 'Max leverage: Hyperliquid {hl}× · Lighter {lt}×', { hl: (p && p.hl && p.hl.maxlev) || '—', lt: (p && p.lt && p.lt.maxlev) || '—' }))}</span>` : ''}</div>
         <div class="seg seg--fill" role="radiogroup" aria-label="${esc(S('calc.leverage', 'Leverage'))}" style="--n:${levs.length}">${levs.map((x) => `<button type="button" data-btn="seg" role="radio" aria-checked="${x === lev}" data-lv="${x}"${levOk(x) ? '' : ' disabled'}>${x}×</button>`).join('')}</div></div>
-      <div class="tk__collect"><span class="t-ui" data-tk="usdl">${esc(p && p.delayed && p.as_of ? S('calc.per_h_asof', 'Gap at {time} UTC', { time: clock(p.as_of).replace(' UTC', '') }) : S('calc.per_h', 'The gap now'))}</span><span class="t-numl ${gap ? gc(perh) : 'c-3'}" data-tk="usd">${gap ? esc(S('calc.per_h_val', '{usd_h} / h', { usd_h: usd(perh) })) : '—'}</span></div>
+      ${p && !gap ? '' : `<div class="tk__collect"><span class="t-ui" data-tk="usdl">${esc(p && p.delayed && p.as_of ? S('calc.per_h_asof', 'Gap at {time} UTC', { time: clock(p.as_of).replace(' UTC', '') }) : S('calc.per_h', 'The gap now'))}</span><span class="t-numl ${gap ? gc(perh) : 'c-3'}" data-tk="usd">${gap ? esc(S('calc.per_h_val', '{usd_h} / h', { usd_h: usd(perh) })) : '—'}</span></div>`}
       ${gap ? '' : `<p class="t-small">${esc(p ? S('calc.no_gap', 'No gap on this market right now.') : S('app.empty.loading', 'Reading Hyperliquid and Lighter…'))}</p>`}
 
-      ${gated ? `<div class="tk__gate stack gap-16"><div class="row gap-12">${ic('lock')}<span class="t-ui">${esc(S('app.open.gate', 'One click on both legs needs Whale.'))}</span></div>
-          <p class="t-small">${esc(S('app.open.manual', 'Open each leg on its exchange: long on {long_venue}, short on {short_venue}, {size} each.', { long_venue: VN[long], short_venue: VN[short], size: money(sz) }))}</p>
-          <div class="row gap-12 tk__manual"><a class="btn btn--secondary" data-btn="secondary" href="${p ? tradeUrl('hl', p) : '#'}" target="_blank" rel="noopener" aria-label="${esc(S('app.alerts.link.hl', 'See it on Hyperliquid'))}">${venue('hl', 1)}<span>${esc(VN.hl)}</span></a><a class="btn btn--secondary" data-btn="secondary" href="${p ? tradeUrl('lt', p) : '#'}" target="_blank" rel="noopener" aria-label="${esc(S('app.alerts.link.lt', 'See it on Lighter'))}">${venue('lt', 1)}<span>${esc(VN.lt)}</span></a></div>
+      ${gated ? `<div class="tk__gate stack gap-16"><div class="tk__gh">${ic('lock')}<div class="stack gap-8"><span class="t-ui">${esc(gateShort())}</span>
+          <p class="t-small">${esc(S('app.open.manual', 'Open each leg on its exchange: long on {long_venue}, short on {short_venue}, {size} each.', { long_venue: VN[long], short_venue: VN[short], size: money(sz) }))}</p></div></div>
+          <div class="row gap-12 tk__manual">${[long, short].map((v) => `<a class="btn btn--secondary" data-btn="secondary" href="${p ? tradeUrl(v, p) : '#'}" target="_blank" rel="noopener" aria-label="${esc(S('app.alerts.link.' + v, v === 'hl' ? 'See it on Hyperliquid' : 'See it on Lighter'))}">${venue(v, 1)}<span>${esc(VN[v])}</span></a>`).join('')}</div>
           ${fold ? '' : `<a class="t-ui lnk" href="/token">${esc(S('app.tier.cta', 'See tiers'))}<span class="ar" aria-hidden="true">→</span></a>`}</div>`
         : `<button class="btn btn--primary btn--block" type="button" data-btn="primary" data-tkgo ${p && gap && !o.closed ? '' : 'disabled'}>${esc(S('app2.steps.cta', 'Open both legs'))}</button>
           <div class="tk__note"><span class="t-small">${esc(S('app.trade.fallback', 'If the second leg fails, the first closes right away.'))}</span>${gateOpen() ? hbIn('whale') : ''}</div>`}
@@ -633,6 +637,8 @@
   // ---- the 24 settled hours chart and the two-exchange stats table (the /app detail and the /pair page share them) ------------------
   const TH = (cols) => `<colgroup>${cols.map((c) => `<col${c.w ? ` class="${c.w}"` : ''}>`).join('')}</colgroup><thead><tr>${cols.map((c) => `<th data-col="${c.k}" data-align="${c.a || 'start'}">${c.t || ''}</th>`).join('')}</tr></thead>`;
   // an earlier UTC day than `ref` carries its weekday («Thu 19:00 UTC»), as on the /pair alert list
+  // a value-scale label: two significant figures, % («+0.0031%», «−0.033%», «+1,200%»); 0 is «0%»
+  const sig2 = (v) => { if (!v) return '0%'; const a = Math.abs(v), d = a >= 10 ? 0 : Math.min(6, 1 - Math.floor(Math.log10(a))); return (v > 0 ? '+' : '−') + (d ? a.toFixed(d) : Math.round(a).toLocaleString('en-US')) + '%'; };
   const dayOf = (t, ref) => (new Date(t * 1000).toISOString().slice(0, 10) === new Date(ref * 1000).toISOString().slice(0, 10) ? '' : new Date(t * 1000).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' }) + '\u00a0');
   // the plot has a value scale on its left (the highest and the lowest value drawn, % / h) and one time format on both ends of its axis;
   // scale and drawing share one framed area (its bottom rule is the chart's baseline) that spans the chart's full width, on the grid
@@ -647,7 +653,7 @@
     const bars = h.map((x, i) => { const y0 = y(0), y1 = y(+x.net || 0); return `<rect class="gbar${i === n - 1 ? ' now' : ''}${x.net < 0 ? ' neg' : ''}" x="${(i * bw + bw * 0.2).toFixed(1)}" y="${Math.min(y0, y1).toFixed(1)}" width="${(bw * 0.6).toFixed(1)}" height="${Math.max(1, Math.abs(y1 - y0)).toFixed(1)}"/>`; }).join('');
     const line = (k) => h.map((x, i) => (i ? 'L' : 'M') + (i * bw + bw / 2).toFixed(1) + ' ' + y(+x[k] || 0).toFixed(1)).join(' ');
     const title = S('pair.chart.title_n', 'Last {n} settled hours', { n });
-    return `<div class="chart">${head}<div class="chart__plot"><div class="chart__area"><span class="chart__y" aria-hidden="true"><span class="t-nums">${esc(pct(mx, 3))}</span><span class="t-nums">${esc(pct(mn, 3))}</span></span><svg class="chart__svg" data-chart viewBox="0 0 ${Wd} ${Hh}" preserveAspectRatio="none" role="img" aria-label="${esc(title + ' · ' + pct(mn, 3) + ' … ' + pct(mx, 3) + ' / h')}"><line class="zero" x1="0" x2="${Wd}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" vector-effect="non-scaling-stroke"/>${bars}<path class="lhl" d="${line('f_hl')}" vector-effect="non-scaling-stroke"/><path class="llt" d="${line('f_lt')}" vector-effect="non-scaling-stroke"/></svg></div>
+    return `<div class="chart">${head}<div class="chart__plot"><div class="chart__area"><span class="chart__y" aria-hidden="true"><span class="t-nums">${esc(sig2(mx))}</span><span class="t-nums">${esc(sig2(mn))}</span></span><svg class="chart__svg" data-chart viewBox="0 0 ${Wd} ${Hh}" preserveAspectRatio="none" role="img" aria-label="${esc(title + ' · ' + sig2(mn) + ' … ' + sig2(mx) + ' / h')}"><line class="zero" x1="0" x2="${Wd}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" vector-effect="non-scaling-stroke"/>${bars}<path class="lhl" d="${line('f_hl')}" vector-effect="non-scaling-stroke"/><path class="llt" d="${line('f_lt')}" vector-effect="non-scaling-stroke"/></svg></div>
       <div class="chart__ax"><span class="t-small">${esc(dayOf(h[0].ts, h[n - 1].ts) + clock(h[0].ts))}</span><span class="t-small">${esc(clock(h[n - 1].ts))}</span></div></div></div>`;
   }
   const bigv = (v) => (v ? big(+v) : '—');

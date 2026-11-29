@@ -684,7 +684,7 @@ async def api_ai_explain(request: Request):
         doc = json.loads(api_pair(key, request).body)         # the same document (and view) the visitor's page reads
         tier, who = _ai_who(request)
         f = _fills()
-        return AI.explain(doc, mk, tier, who, site=f["__SITE_URL__"], brand=f["__BRAND__"])
+        return AI.explain(doc, mk, tier, who, site=f["__SITE_URL__"], brand=f["__BRAND__"], size=b.get("size_usd"))   # the ticket's size per leg; AI.size_of validates
     from starlette.concurrency import run_in_threadpool
     try:
         res = await run_in_threadpool(run)

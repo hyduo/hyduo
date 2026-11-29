@@ -19,6 +19,12 @@
   const models = () => (STATUS && STATUS.models) || [];
   const modelOf = (k) => models().find((m) => m.key === k) || null;
   const pick = () => { const k = store.get(MK, null); return modelOf(k) ? k : (STATUS && STATUS.default) || 'claude'; };
+  // the ticket's size per leg as it shows it now: its live state (host._tk.sz, a margin typed after the render counts), else the stored
+  // ticket (px.ticket, PX.ticketPreset); null = the server's public $10,000
+  const sizeOf = (host) => { const t = host && host._tk; if (t && !t.bad && +t.sz > 0) return +t.sz;
+    try { const p = PX.ticketPreset && PX.ticketPreset(); return p && +p.size_usd > 0 ? +p.size_usd : null; } catch { return null; } };
+  // the answer was written for another size than the ticket shows now: «Ask again» is offered (never asked on its own: it costs a question)
+  const stale = (host, st) => !!(st.res && st.res.state === 'ok' && st.res.size_usd != null && sizeOf(host) != null && Math.abs(st.res.size_usd - sizeOf(host)) >= 0.005);
 
   // a figure stays whole on one line («+0.0272%/h», «6.3 h», «$10,000 a leg», «at 21:57»); a figure inside a word (XYZ100) is left alone
   const NUM = /(?<![\p{L}\d.,:])([+−-]?\$?\d[\d,]*(?:\.\d+)?(?:%|×|K|M|B)?(?:\/h)?)(?![\p{L}\d])/gu;
@@ -62,10 +68,10 @@
     return `<button type="button" class="btn btn--secondary btn--block ai__go" data-btn="secondary" data-ago aria-label="${esc(S('ai.ask_a11y', 'Ask AI to explain this gap in plain English'))}">${spark}<span>${esc(S('ai.ask', 'Ask AI'))}</span></button><p class="t-small ai__left${STATUS ? '' : ' ai__wait'}" data-alf>${esc(leftTxt(STATUS))}</p>`;
   }
 
-  function boxHtml(id, st) {
+  function boxHtml(id, st, host) {
     const m = modelOf(st.model);
     const chips = models().map((x) => `<button type="button" class="ai__m" data-btn="model" role="radio" aria-checked="${x.key === st.model}" data-am="${esc(x.key)}" aria-label="${esc(x.name)}" title="${esc(x.name)}"><img src="${esc(x.logo)}" alt="" width="24" height="24"></button>`).join('');
-    const again = !st.busy && (st.err || (st.res && ['error', 'busy'].includes(st.res.state)));
+    const again = !st.busy && (st.err || (st.res && ['error', 'busy'].includes(st.res.state)) || stale(host, st));
     return `<section class="ai__box" id="${id}" tabindex="-1" aria-labelledby="${id}T">
       <div class="ai__h"><h3 class="t-h3" id="${id}T">${esc(S('ai.title', 'AI read'))}</h3><button type="button" class="btn btn--icon" data-btn="icon" data-ax aria-label="${esc(S('ai.close', 'Close'))}">${xIc}</button></div>
       <div class="ai__models" role="radiogroup" aria-label="${esc(S('ai.models', 'Model'))}">${chips}</div>
@@ -80,7 +86,7 @@
     st.model = mk; store.set(MK, mk); st.busy = true; st.err = false; draw(host);
     try {
       const h = await auth();
-      const r = await api('/api/ai/explain', { method: 'POST', headers: { ...h, 'content-type': 'application/json' }, body: JSON.stringify({ key: st.key, model: mk }),
+      const r = await api('/api/ai/explain', { method: 'POST', headers: { ...h, 'content-type': 'application/json' }, body: JSON.stringify({ key: st.key, model: mk, size_usd: sizeOf(host) }),
         signal: AbortSignal.timeout ? AbortSignal.timeout(25e3) : undefined });
       if (st.model !== mk) return;
       st.res = r;
@@ -91,7 +97,7 @@
 
   function draw(host) {
     const hk = host.id || 'tk', st = STATE[hk], el = $('[data-ai]', host); if (!st || !el) return;
-    const html = st.open ? boxHtml(hk + 'Ai', st) : entryHtml();
+    const html = st.open ? boxHtml(hk + 'Ai', st, host) : entryHtml();
     if (el.dataset.h === html && !st.focusNext) return;
     const ae = document.activeElement, mine = el.contains(ae);
     const fk = mine ? (ae.getAttribute('data-am') || (ae.hasAttribute('data-ax') ? 'x' : ae.hasAttribute('data-ago') ? 'go' : 'box')) : null;
@@ -121,7 +127,7 @@
     const st = STATE[host.id || 'tk']; if (!st) return;
     st.open = true; st.focusNext = 'box';
     const go = () => { if (!st.open) return; st.model = st.model && modelOf(st.model) ? st.model : pick();
-      if (STATUS && STATUS.on === false) { st.res = { state: 'off' }; draw(host); } else if (!st.res || st.res.state !== 'ok') ask(host, st, st.model); else draw(host); };
+      if (STATUS && STATUS.on === false) { st.res = { state: 'off' }; draw(host); } else if (!st.res || st.res.state !== 'ok' || stale(host, st)) ask(host, st, st.model); else draw(host); };
     if (STATUS) go(); else { st.busy = true; draw(host); status().then(() => { st.busy = false; if (!STATUS) { st.err = true; draw(host); } else go(); }); }
   }
 

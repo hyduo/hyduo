@@ -70,7 +70,7 @@ details > summary::-webkit-details-marker{display:none}
 :focus{outline:none}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 ::selection{background:var(--acc-tint);color:var(--t-1)}
-.sr{position:absolute!important;width:1px;height:1px;margin:0;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
+.sr{position:absolute!important;width:1px;height:1px;margin:0;padding:0;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0;overflow:hidden}
 .skip{position:absolute;left:16px;top:-64px;z-index:100;padding:12px 16px;background:var(--t-1);color:var(--ink-0)}
 .skip:focus{top:16px}
 
@@ -246,7 +246,7 @@ a.mkt{min-height:44px}
 .tbl tbody tr:hover{background:var(--ink-1)}
 .tbl tbody tr.is-link{cursor:pointer}
 .tbl tbody tr[aria-current="true"]{background:var(--acc-tint);box-shadow:inset 2px 0 0 var(--acc)}
-.tbl tbody tr.is-stale > td{opacity:.48}
+.tbl tbody tr.is-stale > td,.tbl tbody tr.is-stale > td *{color:var(--t-3)}
 .tbl tbody tr.is-new{animation:rowin .9s var(--ease) both}
 @keyframes rowin{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
 .tbl tr.grouprow > td{background:var(--ink-1);padding-block:12px;color:var(--t-2)}
@@ -302,8 +302,12 @@ dialog.dlg[open] > .dlg__p{animation:dlgin .28s var(--ease)}
 
 /* key–value service rows (a definition list on a 2-column grid) */
 .kv{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:24px;row-gap:12px;align-items:baseline}
-.kv > dt{display:flex;align-items:center;gap:8px;color:var(--t-2)}
+/* a list of figures: the figure column takes its one line («$5,000 / $12,500» never wraps — r5 #6), the label column gives way */
+.kv:not(.kv--mid):has(> dd.t-num){grid-template-columns:minmax(0,1fr) auto}
+.kv > dt{display:flex;align-items:baseline;gap:8px;color:var(--t-2)}
+.kv > dt > svg,.kv > dt > img,.kv > dt > .vm,.kv > dt > .coin{align-self:center}
 .kv > dd{text-align:right}
+.kv > dd.t-num{white-space:nowrap}
 
 /* ---------- motion helpers ---------- */
 .rv{opacity:0;transform:translateY(24px);transition:opacity .9s var(--ease),transform .9s var(--ease)}
@@ -465,11 +469,20 @@ dialog.dlg[open] > .dlg__p{animation:dlgin .28s var(--ease)}
 .tk__lev{display:flex;flex-direction:column;gap:16px}
 .tk__levh{display:flex;flex-direction:column;gap:8px}
 .tk__collect{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;column-gap:16px;row-gap:8px}
+.tk__collect > [data-tk="usd"]{margin-left:auto}
 .tk__kv > dd{overflow-wrap:anywhere}
 .tk__gate{padding:16px;background:var(--ink-1);box-shadow:inset 2px 0 0 var(--acc)}
 /* the gate line breaks evenly (no «$HYDUO.» alone on the last line — r4 S1); in a narrow ticket the two venue buttons stack, each the
    full width (side by side they need 107 px each and get 104 in the 304 px rail — r4 B1) */
-.tk__gate .row > .t-ui{text-wrap:balance}
+.tk__gate .tk__gh .t-ui{text-wrap:balance}
+/* the lock sits left of its title and the how-to line (one block, the buttons under it — r5 ticket #7) */
+.tk__gh{display:flex;align-items:flex-start;gap:12px}
+.tk__gh > svg{flex:none}
+/* the well: «Size per leg» and the size share a line while they fit; a long size (≥ $1M) wraps under its label, never «Size / of a leg»
+   (r4 M2; the cabinet's one-line well, outranking cabinet.css's two-column grid; /pair keeps its stacked well) */
+body[data-page="app"] .tk__well{display:flex;flex-direction:row;flex-wrap:wrap;align-items:baseline;justify-content:space-between;column-gap:16px;row-gap:24px}
+body[data-page="app"] .tk__well > .seg,body[data-page="app"] .tk__well > .grp{flex:1 1 100%}
+body[data-page="app"] .tk__well > .t-small{white-space:nowrap}
 @container (max-width:383px){.tk .tk__manual{grid-template-columns:minmax(0,1fr)}}
 .tk__manual,.tk__note{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 /* the Whale gate: «See it on Hyperliquid», «See it on Lighter» and «See tiers» are one width (the panel's), stacked */
@@ -528,6 +541,7 @@ body[data-page="app"] .tbar{bottom:calc(64px + env(safe-area-inset-bottom))}
 .tbar__r{display:flex;align-items:center;gap:12px}
 .tbar__t{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
 .tbar__t > .t-name{overflow-wrap:anywhere}
+@media (max-width:359px){.tbar__in,.tbar__r{gap:8px}.tbar .btn{padding-inline:12px}body .tbar .tbar__t > .t-num{white-space:normal}}
 
 /* ---------- round 2: shared pieces ---------- */
 .ar{margin-left:8px}
