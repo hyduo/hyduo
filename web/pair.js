@@ -1,6 +1,6 @@
 /* Market page (/pair/<key>) — live funding on both exchanges, the last 24 settled hours (GET /api/pair/<key>, every 30 s), the
  * market's alerts, the widest gaps of the same class and the ticket. Money is $ per hour on $10,000 a leg (the public size); the
- * ticket's size is the visitor's own. ≤ 1023: the ticket follows the metrics and a sticky trade bar carries the market. */
+ * ticket's size is the visitor's own, and the ≤ 1023 trade bar (sticky, carries the market) follows the ticket's size. */
 (() => {
   'use strict';
   const { $, $$, S, esc, pct, usd, coin, venue, api, poll, pairUrl, clock, ago, dur, tag, legs } = PX;
@@ -42,9 +42,9 @@
     if (pw) { const ok = why && !/^pair\.rates\./.test(why); if (pw.textContent !== (ok ? why : '')) pw.textContent = ok ? why : ''; pw.hidden = !ok; }
     pal();
     const host = $('#tkHost'), sig = JSON.stringify([p.net, p.hl.f, p.lt.f, PX.ticketPreset()]);
-    if (host.dataset.sig !== sig) { host.dataset.sig = sig; PX.ticket(host, STALE ? { ...p, net: null } : p, { onOpen: () => { location.href = '/app?pair=' + encodeURIComponent(p.key); }, onChange: () => { host.dataset.sig = ''; } }); }
+    if (host.dataset.sig !== sig) { host.dataset.sig = sig; PX.ticket(host, STALE ? { ...p, net: null } : p, { onOpen: () => { location.href = '/app?pair=' + encodeURIComponent(p.key); }, onChange: () => { host.dataset.sig = ''; tbNow(); } }); }
     // the sheet (≤ 1023) never redraws under the visitor: its ticket's live numbers follow in place (HOTFIX-5; core.js ticketLive)
-    const dl = $('#dlg'), ts = dl && dl.open ? $('#tkSheet', dl) : null; if (ts && PX.ticketLive) PX.ticketLive(ts, STALE ? { ...p, net: null } : p, { onOpen: () => { location.href = '/app?pair=' + encodeURIComponent(p.key); } });
+    const dl = $('#dlg'), ts = dl && dl.open ? $('#tkSheet', dl) : null; if (ts && PX.ticketLive) PX.ticketLive(ts, STALE ? { ...p, net: null } : p, sheetO(p));
     tradebar(p);
   }
   function drawCoin(sym) { const c = $('#phdCoin'); if (!c || c.dataset.sym === sym) return; c.outerHTML = coin({ sym }, 'hero').replace('class="coin', `id="phdCoin" data-sym="${esc(sym)}" class="coin`); }
@@ -86,7 +86,8 @@
     const el = $('#phdNote'); if (!el) return;
     let h;
     if (STALE) h = `<span class="c-warn">${esc(STALE)}</span>`;
-    else if (p.delayed) { const t = PX.delayNote({ pairs: [p] }), m = [...t.matchAll(/\s·\s/g)].pop(), i = m ? m.index + m[0].length : 0;
+    // a figure and its unit / «late» never part at a line end («5 min / late», r6)
+    else if (p.delayed) { const t = PX.delayNote({ pairs: [p] }).replace(/(\d) (min|h|s)\b/g, '$1\u00a0$2').replace(/\b(min|h) late\b/g, '$1\u00a0late'), m = [...t.matchAll(/\s·\s/g)].pop(), i = m ? m.index + m[0].length : 0;
       h = i ? `<span>${esc(t.slice(0, i))}<a class="lnk" href="/token">${esc(t.slice(i))}</a></span>` : `<span>${esc(t)}</span>`; }
     else h = `<span>${esc(S('app2.top.fresh_live', 'Live · updated {age_s} s ago', { age_s: Math.max(0, Math.round((+p.age_s || 0) + Date.now() / 1000 - (AT || Date.now() / 1000))) }))}</span>`;
     if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; }
@@ -120,22 +121,29 @@
     const t = PX.mmss(PX.toFunding() % 3600); $$('#rates .cd').forEach((e) => { if (e.textContent !== t) e.textContent = t; });
   }
   // ≤ 1023: the trade bar (fixed above the page end) — coin, name, $ / h, «Open both legs» goes to the ticket (the risk line is in the
-  // ticket and the footer; a third copy in the bar made it two lines tall)
+  // ticket and the footer; a third copy in the bar made it two lines tall). The $ / h is on the ticket's size (its chips / By margin),
+  // like the cabinet's bar: the bar never says a different sum than the ticket over it (r6). With one click locked (Whale gate closed)
+  // the button says what it opens: the ticket, not both legs.
+  const tbNow = () => { const q = D && (D.pair || D.last); if (q) tradebar(q); };
   function tradebar(p) {
     const tb = $('#tradebar'); if (!tb) return;
-    const gap = hasGap(p), v = (p.net / 100) * REF;
-    put(tb, `<div class="tbar__in" data-ctx="row"><div class="tbar__r">${coin(p)}<div class="tbar__t"><span class="t-name">${PX.label(p)}</span><span class="t-num ${gap && !STALE ? (p.hot ? PX.gc(v) : 'c-1') : 'c-3'}">${gap && !STALE ? esc(innerWidth < 400 ? usd(v) + '/h' : S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(v) })) : '—'}</span></div><a class="btn btn--primary" data-btn="primary" href="#tkHost" data-tbgo>${esc(S('app2.steps.cta', 'Open both legs'))}</a></div></div>`);
+    const gap = hasGap(p), v = (p.net / 100) * (+PX.ticketPreset().size_usd || REF);
+    const cta = PX.gateOpen() ? S('app2.steps.cta', 'Open both legs') : S('app.tbar.see_ticket', 'See both legs');
+    put(tb, `<div class="tbar__in" data-ctx="row"><div class="tbar__r">${coin(p)}<div class="tbar__t"><span class="t-name">${PX.label(p)}</span><span class="t-num ${gap && !STALE ? (p.hot ? PX.gc(v) : 'c-1') : 'c-3'}">${gap && !STALE ? esc(innerWidth < 400 ? usd(v) + '/h' : S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(v) })) : '—'}</span></div><a class="btn btn--primary" data-btn="primary" href="#tkHost" data-tbgo>${esc(cta)}</a></div></div>`);
     tb.hidden = false; document.body.classList.add('has-tb');
     const g = $('[data-tbgo]', tb); if (g && !g.dataset.b) { g.dataset.b = 1; g.addEventListener('click', (e) => { e.preventDefault(); sheet(); }); }
     const ro = tradebar.ro || (tradebar.ro = new ResizeObserver(() => document.body.style.setProperty('--tbh', tb.offsetHeight + 'px'))); ro.observe(tb);
   }
+  // the sheet ticket's options — the same on its first draw and on every live patch (a patch replaces them: the onChange must stay):
+  // a new size redraws the trade bar and the in-page ticket
+  const sheetO = (p) => ({ onOpen: () => { location.href = '/app?pair=' + encodeURIComponent(p.key); }, onChange: () => { const h = $('#tkHost'); if (h) h.dataset.sig = ''; tbNow(); } });
   // ≤ 1023 the trade bar opens the ticket as a sheet: a modal dialog over the live page (scrim, the page stays, inert)
   function sheet() {
     let d = $('#dlg'); const p = D && (D.pair || D.last); if (!d || !p) return;
     if (!d.open) { const n = d.cloneNode(false); d.replaceWith(n); d = n; }
     d.innerHTML = `<div class="dlg__p"><div class="dlg__h" data-ctx="card"><h2 class="t-h3" id="dlgT">${PX.label(p)}</h2>${coin(p, 'card')}<button class="btn btn--icon" type="button" data-btn="icon" data-x aria-label="${esc(S('nav.close', 'Close'))}">${PX.ic('close')}</button></div><div class="dlg__b"><div id="tkSheet"></div></div></div>`;
     d.setAttribute('aria-labelledby', 'dlgT');
-    PX.ticket($('#tkSheet'), STALE ? { ...p, net: null } : p, { onOpen: () => { location.href = '/app?pair=' + encodeURIComponent(p.key); } });
+    PX.ticket($('#tkSheet'), STALE ? { ...p, net: null } : p, sheetO(p));
     $('[data-x]', d).addEventListener('click', () => d.close());
     d.onclick = (e) => { if (e.target === d) d.close(); };
     if (!d.open) { d.showModal(); PX.ovl(true); d.addEventListener('close', () => PX.ovl(false), { once: true }); }

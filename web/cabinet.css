@@ -409,7 +409,7 @@ tr.is-link:focus-visible{outline-offset:-2px}
 @media (min-width:768px) and (max-width:1023px){.tbl--fixed th:first-child,.tbl--fixed td:first-child{padding-left:12px}}
 /* exact pages: 56 px rows draw a 1 px rule under them (57 a row), phone cards 82 + 1 */
 .board--al,.board--o{height:392px}
-@media (min-width:1440px){.board--al{height:624px}}
+@media (min-width:1440px){.board--al{height:504px}}
 @media (max-width:767px){.board--al,.board--o{height:570px}}
 .board--p{height:624px}
 @media (max-width:767px){.board--p{height:920px}}
@@ -545,8 +545,11 @@ tr.is-link:focus-visible{outline-offset:-2px}
   /* signed in, the tabs sit right above the heads: 48 px heads keep the tab's 16 px to the head text; 16 + 4 px under the page title */
   #alBoard:not(.al--solo) .tbl--fixed thead th{height:48px;padding-block:16px 12px}
   #alBoard:not(.al--solo){margin-top:4px}
-  /* the cards: 12 px from the rules to the lines (two lines + 12 between them = 74 + 1) */
-  .tbl--fixed tbody tr{height:74px}
+  /* the cards: 12 px from the rules to the lines (name 20.8 + 12 + second line 18.2 = 51, + 24 = 75, + the 1 px rule = 76) */
+  .tbl--fixed tbody tr{height:76px}
+  /* the second line is the legs' height in every card: an ended card's «Ended · gap faded» (20.3 px line box, the same ink) keeps the
+     open cards' 76 px, so Open and Ended fill one exact box */
+  :is(#alT,#pT) .nm__l2{height:calc(var(--fs-label) * 1.3);align-items:center}
   .tbl--fixed td{padding-block:12px}
   /* the unit line under the tabs goes: the size is in the ticket, the trade bar and each card's accessible name */
   #alUnit{display:none}
@@ -554,10 +557,10 @@ tr.is-link:focus-visible{outline-offset:-2px}
   /* signed in: «Get set up» / the main preset follow the board (the board starts right under the head) */
   #view > #strips{order:1}
   #view > .amore > *,#view > #detail{order:2}
-  /* exact pages under the 44 px head: 6 / 10 cards of 74 + 1 */
-  .board--al,.board--o{height:494px}
-  #alBoard:not(.al--solo) .board--al{height:498px}
-  .board--p{height:794px}
+  /* exact pages under the 44 px head (48 signed in): 6 / 10 cards of 76 (the last one draws no rule) — no scroll inside the box */
+  .board--al,.board--o{height:500px}
+  #alBoard:not(.al--solo) .board--al{height:504px}
+  .board--p{height:804px}
 }
 /* r5: Same side — a 71 px bar (24 hours as 2 px ticks drawn 1:1, was 1 px in 48); its words «23/24 h» next to it wherever the board has the room (≥ 900);
    Fees covered keeps 24 px from Gap / h (the column takes 20 px from the market column) */
@@ -605,4 +608,49 @@ tr.is-link:focus-visible{outline-offset:-2px}
   .rail .tk__well{row-gap:16px}
   .rail .tk__note{margin-top:4px}
   .rail .tk__gate{gap:12px}
+}
+/* ---------- r6 (29.11): board boxes, chips, empty search, pager edge ---------- */
+/* ≥ 1440: Live gaps is one page of 8 rows (48 + 8 × 57 = 504; 10 left a 178 px empty tail under the usual 7–8 open gaps next to the ticket) */
+/* All markets, a search that matches nothing: the box closes around its one line (the input moved it, not the data) */
+.board--p.is-empty{height:auto}
+/* 768–1023: the five class chips fit their row (8 px sides, 4 px around the middot: 618 px of 656) — «Indices & FX · 3» was cut */
+@media (min-width:768px) and (max-width:1023px){.filters__cls:not(.filters__cls--wrap) > button{padding-inline:8px;gap:4px}}
+/* the pager keeps the footer's right edge on every board, also when the help line pushes it to its own line */
+.boardp__f > .pager{margin-left:auto}
+/* ≥ 768 one-line gap figure: the % / h keeps a fixed slot, so «$ / h» ends on one axis in every row (8 characters: every % the formatter makes up to «+9.9999%») */
+@media (min-width:768px){.fig--l > .t-nums{min-width:8ch;text-align:right}}
+/* phones: a deployer chip and the delay badge never share the name line with a long name — the badge goes (the banner, the tip and the
+   card's accessible name say it) */
+@media (max-width:767px){.tbl .mkt:has(.dex) .nm__l2 > .dly{display:none}}
+/* 320–359: name · deployer chip · hot dot keep one line (4 px apart); «Ended · gap flipped» ends inside the market cell */
+@media (max-width:359px){.tbl .nm > .row:first-child{column-gap:4px}.tbl .nm{min-width:0}.tbl .nm__l2{min-width:0;max-width:100%;overflow:hidden}.tbl .nm__l2 > .t-small{overflow:hidden;text-overflow:ellipsis}}
+/* the detail's metrics: a lone metric of a pair takes the pair's full width (no half row with a half rule) */
+.mpair > .metric:only-child{grid-column:1 / -1}
+/* touch tablets: the sheet's ticket buttons keep the phone's 44 px targets */
+@media (min-width:768px) and (pointer:coarse){#dlg .tk .seg > button{height:44px;padding-block:12px}}
+/* settings: the key names sit on the axis of their mark and status (dt is a flex row: centre it, as in Funds) */
+#keys .kv--mid > dt{align-items:center}
+/* positions, an open row: the day's total under the last 6 paid hours */
+.pexp__tot{padding-top:12px;box-shadow:inset 0 1px 0 var(--line-1)}
+/* presets: the live list's pager on the block's right edge, under the box */
+.rblock__f{display:flex;justify-content:flex-end}
+.rblock__f > .pager[hidden]{display:inline-flex;visibility:hidden}
+/* ≥ 1440 the rail scrolls inside itself when the ticket is taller than the window: the side that has more fades (app.js railHint) */
+@media (min-width:1440px){
+  .rail[data-more="b"]{-webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(180deg,#000 calc(100% - 48px),transparent)}
+  .rail[data-more="t"]{-webkit-mask-image:linear-gradient(180deg,transparent,#000 48px);mask-image:linear-gradient(180deg,transparent,#000 48px)}
+  .rail[data-more="t b"]{-webkit-mask-image:linear-gradient(180deg,transparent,#000 48px,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(180deg,transparent,#000 48px,#000 calc(100% - 48px),transparent)}
+}
+/* phones, a leg's result with a reason («Failed · Order refused by the exchange»): the status and the reason take their own line under
+   the exchange, at the full width (in the right column the reason ran under «Hyperliquid») */
+@media (max-width:767px){.legp > li > .stack:has(> .t-small){grid-column:2 / -1;align-items:flex-start!important}.legp > li > .stack > .t-small{overflow-wrap:anywhere}}
+/* positions ≥ 1024: Hedged pairs starts on the same 24 px edge as Other positions and the boards (icon 312, not 304) */
+@media (min-width:1024px){#poT tr:not(.xrow) > :first-child{padding-left:24px}}
+/* positions on phones, an open row: «Close both legs» comes first, above the figures and the hours */
+@media (max-width:767px){.pexp__act{order:-1}}
+/* toasts ≥ 1024: in the side menu's column, under the menu (the empty foot of the column) — over the rail they covered the ticket's text.
+   Left on the content edge, two columns + one gutter wide (the menu's own width) */
+@media (min-width:1024px){
+  body[data-page="app"] .toasts{--tw:min(100%, calc(var(--maxw) + 2 * var(--m)));left:calc((100% - var(--tw)) / 2 + var(--m));right:auto;
+    width:calc((var(--tw) - 2 * var(--m) - (var(--cols) - 1) * var(--g)) / var(--cols) * 2 + var(--g))}
 }

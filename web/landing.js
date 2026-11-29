@@ -7,7 +7,7 @@
   const { $, $$, S, esc, pct, usd, money, coin, venue, tag, legs, label, labelText, pairUrl, steady, spark, ic, dot } = PX;
   const REF = PX.PUB;
   const FAQ_TEASER = [4, 1, 2, 19]; // the open one first: «Is the price risk gone?» (the funding definition is already the intro of «How it works»)
-  let ST = null, AL = null, ST_AT = 0;
+  let ST = null, AL = null, ST_AT = 0, DOWN = false;
   const HOURS = {};
   PX.chrome('home');
   PX.prefetch('/api/state'); PX.prefetch('/api/alerts');
@@ -55,16 +55,15 @@
     $('#trustCells').innerHTML = cell('funds', coin({ sym: 'USDC' }, 'card'), 0) + cell('keys', ic('lock'), 1) + cell('fees', ic('check'), 2);
   }
   function tiers() {
-    const T = PX.token(), open = T.gate === 'open', ca = PX.caOf();
+    const T = PX.token(), open = T.gate === 'open';
     $('#tiIcon').innerHTML = PX.tokenIcon('card');
     $('#tiOpen').hidden = !open; $('#tiOpenT').textContent = S('landing2.tiers.open', '');
     $('#tiCols').innerHTML = ['free', 'holder', 'whale'].map((k, i) => `<div class="tcol${k === 'whale' ? ' tcol--whale' : ''} rv" data-st="${i}">
       ${PX.chipFor(k)}<div class="tcol__v"><span class="t-figl">${esc(S('landing2.tiers.' + k + '.value', ''))}</span><p class="t-small">${esc(S('landing2.tiers.' + k + '.unit', ''))}</p></div>
       <ul class="t-body">${k !== 'free' ? li(S('tiers.includes.' + k, ''), true) : ''}${li(S('landing2.tiers.' + k + '.item1', ''))}${li(S('landing2.tiers.' + k + '.item2', ''))}</ul>
       ${k === 'whale' ? `<p class="t-small">${esc(S('tiers.whale.note', ''))}</p>` : ''}</div>`).join('');
-    // the address slot exists only once there is an address (before launch the footer and /token say where it will be)
-    $('#tiCa').hidden = !ca; $('#tiCa').innerHTML = ca ? PX.caSlot() : '';
-    $('#tiNote').style.setProperty('--cd', ca ? '8/13' : '1/8');
+    // the contract address is shown once on the landing: in the footer (the tiers block does not repeat it)
+    $('#tiCa').hidden = true; $('#tiCa').innerHTML = '';
     $('#tiCta').innerHTML = `<a class="t-ui lnk live__cta" href="/token">${PX.withToken(`${esc(S('landing2.tiers.cta', ''))}<span class="ar" aria-hidden="true">→</span>`)}</a>`;
   }
   const li = (t, muted) => `<li><span class="lidot">${dot('off')}</span><span class="${muted ? 'c-2' : ''}">${esc(t)}</span></li>`;
@@ -72,7 +71,8 @@
 
   // ---- data -------------------------------------------------------------------------------------------------------------------------
   async function loadState() {
-    try { ST = await PX.fresh('/api/state'); ST_AT = Date.now() / 1000; } catch (e) { stateDown(e); return; }
+    try { ST = await PX.fresh('/api/state'); ST_AT = Date.now() / 1000; } catch (e) { DOWN = true; stateDown(e); return; }
+    DOWN = false; $('#duo').classList.remove('is-down');
     hero(); proof(); rail(); markets(); sceneData();
   }
   async function loadAlerts() {
@@ -84,7 +84,7 @@
   function stateDown(e) {
     const warm = !!(e && e.body && e.body.warming);
     const msg = warm ? PX.startingTxt() : S('state.error.hero_badge', 'Data paused · retrying');
-    line($('#hBadge'), msg); hDot(false);
+    line($('#hBadge'), msg); hDot(false); $('#duo').classList.add('is-down');
     if (ST) return;
     const retry = esc(S('state.error.retrying', 'Retrying…'));
     put($('#duoA'), PX.vname('hl', '24')); put($('#duoB'), PX.vname('lt', '24'));
@@ -114,10 +114,15 @@
   const tilesOf = () => liquid().slice(1, 5);
   const sceneOf = () => { const L = liquid(); return L[5] || L[L.length - 1]; };
 
+  // the live line is written only over a good state read: while /api/state is down the pause words and the warn dot stay (an alerts
+  // poll never brings back the accent pulse or a half-filled «— alerts» line)
   function badge() {
-    const c = (ST && ST.counts) || {};
-    hDot(true); line($('#hBadge'), nb(S('landing2.hero.badge', '', { open: AL ? openAl().length : (c.open ?? '—'), alerts_24h: c.alerts_24h ?? '—' })));
+    if (!ST || DOWN) return;
+    const c = ST.counts || {};
+    hDot(true); line($('#hBadge'), nb(S('landing2.hero.badge', '', { open: th(AL ? openAl().length : (c.open ?? '—')), alerts_24h: th(c.alerts_24h ?? '—') })));
   }
+  // counts read with a thousands separator («14,100 alerts», «1,193 markets»)
+  const th = (n) => (typeof n === 'number' && isFinite(n) ? n.toLocaleString('en-US') : n);
   // the confluence object: the widest live gap — Hyperliquid's rate on top, Lighter's below, both flowing into the pair
   function hero() {
     badge();
@@ -148,7 +153,7 @@
 
   // the counters line under the tiles: «193 markets on both exchanges · read 12 s ago» (or «last read 12:03 UTC · retrying»)
   function proof() {
-    const c = ST.counts || {}, pairs = c.pairs > 0 ? c.pairs : (ST.last_good && ST.last_good.pairs) || '—';
+    const c = ST.counts || {}, pairs = th(c.pairs > 0 ? c.pairs : (ST.last_good && ST.last_good.pairs) || '—');
     const v = ST.venues || {}, age = Math.max(PX.vAge(v.hl, ST_AT) || 0, PX.vAge(v.lt, ST_AT) || 0), live = PX.venuesLive(ST, ST_AT);
     const base = Math.max(+(v.hl && v.hl.age_s) || 0, +(v.lt && v.lt.age_s) || 0);
     const late = delayed();
@@ -188,7 +193,7 @@
     $('#mkCounts').hidden = false;
     // «81 stocks · 8 commodities · 5 indices & FX»: each count is one unbreakable part; a narrow screen wraps between parts (the «·» is
     // then dropped for the gap, so no line starts or ends with it)
-    const cnt = S(c.fx ? 'landing2.markets.counts_fx' : 'landing2.markets.counts', '', { stocks: c.stock || 0, commodities: c.commodity || 0, fx: c.fx || 0 });
+    const cnt = S(c.fx ? 'landing2.markets.counts_fx' : 'landing2.markets.counts', '', { stocks: th(c.stock || 0), commodities: th(c.commodity || 0), fx: th(c.fx || 0) });
     put($('#mkCounts'), cnt.split(/\s*·\s*/).map((x, i) => `${i ? '<span class="mk__dot" aria-hidden="true">·</span>' : ''}<span class="nw">${esc(x.replace(/\s+/g, '\u00a0'))}</span>`).join(''));
     const CL = [['stock', 'pairs.filter.stocks', 'Stocks'], ['commodity', 'pairs.filter.commodities', 'Commodities'], ['fx', 'pairs.filter.fx', 'Indices & FX']];
     const shown = new Set([liquid()[0], ...tilesOf(), sceneOf()].filter(Boolean).map((p) => p.sym));
@@ -249,10 +254,15 @@
   }
   // the tier a step needs: 02 Telegram is Holder, 03 one click is Whale (the tiers below say the same)
   const badgeOf = (i) => { const k = { 2: 'holder', 3: 'whale' }[i], t = k ? S('landing2.steps.' + i + '.badge', '') : ''; return t ? `<span class="tier tier--${k}">${esc(t)}</span>` : ''; };
+  // the size demo answers a tap: the picked size fills the well (a picture of the ticket's size control that works like it, outside the tab order)
+  let DEMO = REF;
   function sceneSize() {
-    $('#scene [data-s="0"]').innerHTML = `<div class="sc__well"><span class="t-small">${esc(S('app.oneclick.size', 'Size per leg'))}</span><span class="t-figxl">${money(REF)}</span><span class="t-small">${esc(S('calc.position_note', '', { size: money(REF) }))}</span></div>
-      <div class="seg seg--fill" role="presentation" style="--n:4">${[1000, 5000, 10000, 25000].map((x) => `<button type="button" data-btn="seg" tabindex="-1" aria-pressed="${x === REF}">${PX.kmoney(x)}</button>`).join('')}</div>`;
+    $('#scene [data-s="0"]').innerHTML = `<div class="sc__well"><span class="t-small">${esc(S('app.oneclick.size', 'Size per leg'))}</span><span class="t-figxl" id="scSz">${money(DEMO)}</span><span class="t-small" id="scSzN">${esc(S('calc.position_note', '', { size: money(DEMO) }))}</span></div>
+      <div class="seg seg--fill" role="presentation" style="--n:4">${[1000, 5000, 10000, 25000].map((x) => `<button type="button" data-btn="seg" tabindex="-1" data-sz="${x}" aria-pressed="${x === DEMO}">${PX.kmoney(x)}</button>`).join('')}</div>`;
   }
+  document.addEventListener('click', (e) => { const b = e.target.closest('#scene [data-sz]'); if (!b) return; DEMO = +b.dataset.sz;
+    $$('#scene [data-sz]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    $('#scSz').textContent = money(DEMO); $('#scSzN').textContent = S('calc.position_note', '', { size: money(DEMO) }); });
   // before the data lands each state has its final shape in skeletons (the scene keeps its height)
   function sceneSkel() {
     const s1 = $('#scene [data-s="1"]'), s2 = $('#scene [data-s="2"]'), s3 = $('#scene [data-s="3"]');

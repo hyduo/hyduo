@@ -1,4 +1,4 @@
-/* Roadmap (/roadmap) — two groups from strings.json: Live (roadmap.live.1…7, done: filled check disc) and Next (roadmap.next.N.title /
+/* Roadmap (/roadmap) — two groups from strings.json: Live (roadmap.live.1…9, done: filled check disc) and Next (roadmap.next.N.title /
  * .body, dashed ring with an arrow). The words are baked into the HTML (build-strings-js); this script adds, per item, from an explicit
  * map (not from the words): the tier the feature needs (Holder / Whale chip under the words, same rule as FAQ «What does $HYDUO give me?») and the marks of
  * what it runs on — Hyperliquid and Lighter, Telegram, GitHub, Elysium and the $HYDUO coin. Every mark is one size and one treatment:
@@ -15,6 +15,9 @@
     gh: disc(PX.GHMARK),
     ely: disc('<img src="/img/elysium.svg" alt="" width="20" height="20">'),
     hyduo: tokenIcon('row'),
+    // Ask AI: the same spark as its button in the ticket; the open API: a code mark
+    ai: disc('<svg class="ui" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></svg>'),
+    api: disc('<svg class="ui" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 6 3 10l4 4M13 6l4 4-4 4"/></svg>'),
   };
   // item → [tier it needs or null, marks]. Tier facts: faq.a14 / faq.a16 (one click on both legs and auto-close = Whale, Telegram = Holder)
   const MAP = {
@@ -25,6 +28,8 @@
     'roadmap.live.5': [null, ['hyduo', 'ely']],
     'roadmap.live.6': [null, ['hl', 'lt']],
     'roadmap.live.7': [null, ['gh']],
+    'roadmap.live.8': [null, ['ai']],   // every tier asks (3 / 20 / 200 a day: the /token table)
+    'roadmap.live.9': [null, ['api']],
     'roadmap.next.1.title': [null, ['hl', 'lt']],
     'roadmap.next.2.title': [null, ['tg']],
     'roadmap.next.3.title': [null, ['hl', 'lt']],

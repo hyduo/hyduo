@@ -33,6 +33,8 @@
       ['token.row.rwa', `<span class="t-body tcell c-2">${esc(late(d.rwa, 'token.cell.late_rwa'))}</span>`, Y('token.cell.realtime'), Y('token.cell.realtime')],
       ['token.row.telegram', N, Y('token.cell.yes'), Y('token.cell.yes')],
       ['token.row.presets', `<span class="t-body tcell">${esc(S('token.cell.presets_free', '1'))}</span>`, Y('token.cell.presets_holder'), Y('token.cell.presets_whale')],
+      // Ask AI quota per UTC day (engine ai.limit: 3 / 20 / 200) — the AI's limit line sends people here («See tiers»)
+      ['token.row.ai', `<span class="t-body tcell">${esc(S('token.cell.ai_free', '3'))}</span>`, `<span class="t-body tcell">${esc(S('token.cell.ai_holder', '20'))}</span>`, `<span class="t-body tcell">${esc(S('token.cell.ai_whale', '200'))}</span>`],
       ['token.row.threshold', N, Y('token.cell.yes'), Y('token.cell.yes')],
       ['token.row.oneclick', N, N, Y('token.cell.yes')],
       ['token.row.autoclose', N, N, Y('token.cell.yes')],
@@ -53,7 +55,8 @@
     if (failed && !ca && !pending) { $('#ca').innerHTML = `<p class="t-body c-2">${esc(S('app.errors.generic', 'Something went wrong. Try again.'))}</p>`; $('#caN').innerHTML = '&nbsp;'; $('#tkCta').innerHTML = ''; }
     else {
     $('#ca').innerHTML = PX.caSlot(true);
-    $('#caN').textContent = ca ? S('token.ca.posted', '') : S('token.ca.pending', '');
+    // the last two words stay together (a lone «fake.» on phones, r6)
+    $('#caN').textContent = (ca ? S('token.ca.posted', '') : S('token.ca.pending', '')).replace(/ (\S+)$/, '\u00a0$1');
     // the next step once the token is out: where to get it (Montra, the pool's venue) — a quiet secondary link, no price talk
     $('#tkCta').innerHTML = ca ? `<a class="t-ui lnk tkbuy" href="https://montramarkets.xyz/token/${esc(ca)}" target="_blank" rel="noopener">${PX.tokenIcon('row')}<span data-s="token.buy" data-fb>${esc(S('token.buy', 'Get $HYDUO on Montra'))}</span></a>` : PX.XH ? `<a class="btn btn--secondary" data-btn="secondary" href="${PX.xUrl()}" target="_blank" rel="noopener">${PX.XMARK}<span>${esc(innerWidth < 420 ? S('tiers.cta.prelaunch_short', 'Follow on X') : S('tiers.cta.prelaunch', ''))}</span></a>` : '';
     }

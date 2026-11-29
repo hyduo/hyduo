@@ -20,7 +20,7 @@
 .rates__legs{display:flex;flex-wrap:wrap;align-items:center;column-gap:12px;row-gap:8px}
 /* the head plate's status line: what the numbers are (Free view delay with its time / live read / a warning), under a hairline */
 .phd__note{flex-basis:100%;display:flex;flex-direction:column;gap:8px;padding-top:16px;box-shadow:inset 0 1px 0 var(--line-1);color:var(--t-2);text-wrap:pretty}
-.phd__note .lnk{text-underline-offset:4px}
+.phd__note .lnk{text-underline-offset:4px;white-space:nowrap}   /* «real‑time for holders» never breaks inside the link (r6) */
 .phd__note{min-height:calc(16px + 1lh)}
 @media (max-width:767px){.phd__note{min-height:calc(16px + 2lh)}}
 .sk--note{width:240px;max-width:100%}
@@ -71,10 +71,10 @@ body[data-page="pair"] .tk > .tk__mk{display:none}
 .thd{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
 .thd .t-small{text-transform:none;letter-spacing:0;color:var(--t-2)}
 .ttbl .tcell{display:inline-block}
-/* the tier table: 9 fixed rows of 88, no inner scroll box (the wheel always moves the page) */
+/* the tier table: 10 fixed rows (Ask AI is the 10th, r6), no inner scroll box (the wheel always moves the page) */
 /* the tier table (>= 1280) is a fixed box of exactly its 9 rows (rule 21: a list never pushes the page); rows 72 (a two-line feature
    fits with 12 px padding: rule 8 keeps text 12 from a row line), head 56 */
-.tbox{height:calc(56px + 9 * 80px);overflow-y:auto;overscroll-behavior-y:auto}
+.tbox{height:calc(56px + 10 * 80px);overflow-y:auto;overscroll-behavior-y:auto}
 .ttbl tbody tr{height:80px}
 .ttbl tbody td{padding-block:12px}
 /* ≤ 767: three tier cards instead of the table (same rows, one card per tier) */
@@ -163,6 +163,9 @@ body[data-page="pair"] .tk > .tk__mk{display:none}
 /* ≤ 399: value columns 96 (room for «$12,345.67»), so the label column keeps «Open interest» / «24 h volume» on one line (rule 28: a
    cell with a figure never wraps, rows one height) */
 @media (max-width:399px){.statst .w-rate{width:96px}}
+/* ≤ 359 (r6): «Open interest» ran into the first value column (Gold «$266.6M» 1 px after it): value columns 80 (room for «$108,234»),
+   the row names on the panel's text edge (as from 768), so a 7-figure value keeps ≥ 16 px from its name */
+@media (max-width:359px){.statst .w-rate{width:80px}.tbl.statst th:first-child,.tbl.statst td:first-child{padding-left:0}}
 /* /token kicker over the painting: t-2 (t-3 measured 2.2–3.97 there) */
 #tkKick .t-label{color:var(--t-2)}
 
@@ -217,3 +220,16 @@ body[data-page="pair"] .tk > .tk__mk{display:none}
 #tkCta > .tkbuy{gap:0}
 #tkCta > .tkbuy > .coin{margin-right:12px}
 #tkCta > .tkbuy > span[data-s]::after{content:"\00a0\2197"}   /* the arrow inside the words' box: one underline */
+
+/* r6: /pair plate → first panel = the 32 px rhythm between the panels at every width (was 96, 128 at 768: the stage's 64 bottom
+   padding + the page's 32 / 64 top) — the stage ends 32 under the plate and the page starts right there */
+body[data-page="pair"] .phead > .wrap{padding-bottom:32px}
+body[data-page="pair"] .pg{padding-top:0}
+/* r6: roadmap lines of two or three rows balance (no «and FX.» / «a check.» alone on the last row at 1440) */
+.rm__tx > p.t-body{text-wrap:balance}
+/* ≤ 1023 the ticket is in the flow under the rates: its skeleton keeps a ticket's room (the drawn ticket is 1200+ px there), so the
+   chart under it starts below the first screen before the data lands and never jumps in view (CLS) now that the plate sits 32 above */
+@media (max-width:1023px){#tkHost > .tk:has(> .sk--fig){min-height:640px}}
+/* r6: ≤ 1023 /pair opens its ticket as a sheet from the trade bar; the pointer move to the bar nudged the head's parallax layers
+   (1.7 / 3.9 px) as the sheet opened — the layers stay fixed to the head there (their own drift / swell loops keep moving inside) */
+@media (max-width:1023px){body[data-page="pair"] .phead > .lyr{transform:none!important}}

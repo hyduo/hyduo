@@ -83,6 +83,8 @@
       if (s.status === 'unconfigured' && was !== 'unconfigured') toast(S('app.signin.unconfigured', "Sign-in isn't set up yet."));
     });
     $('#side').setAttribute('aria-label', S('a11y.nav.sidebar', 'App menu'));
+    const rl = $('#rail'); rl.addEventListener('scroll', railHint, { passive: true }); addEventListener('resize', railHint, { passive: true });
+    new MutationObserver(() => requestAnimationFrame(railHint)).observe(rl, { childList: true, subtree: true, characterData: true });
     $('#rail').setAttribute('aria-label', S('a11y.detail', 'Gap details'));
     renderAll();
     cmdkInit();
@@ -118,7 +120,7 @@
   async function signIn() { try { await W.signIn(); } catch { /* status says why */ } }
 
   // ---- data ---------------------------------------------------------------------------------------------------------------------------
-  let ST_DOWN = false;
+  let ST_DOWN = false, stSeen = false;
   async function loadState() {
     try { ST = await PX.fresh('/api/state'); fetchedAt = Date.now() / 1000; WARM = false; ST_DOWN = false; } catch (e) {
       WARM = !!(e && e.body && e.body.warming); ST = null; ST_DOWN = !WARM; renderTop(); banners();
@@ -127,6 +129,8 @@
     }
     renderTop(); renderSide(); banners();
     if (view === 'pairs') fillPairs();
+    // positions drawn before the first /api/state get their markets' deployer chips (IO / XYZ / PARA) once it lands
+    if (!stSeen && view === 'positions' && POS) fillPositions(); stSeen = true;
     fillAlerts(false);
     if (ED && !signedIn() && !ED._touched && view === 'presets') { ED = defaultPreset(); fillPresets(); }
     if (params.get('pair') && params.get('close') !== '1' && !openedFromLink) openFromLink();
@@ -144,7 +148,7 @@
     fillAlerts(fresh);
     if (view === 'telegram' && $('#tgp .tgprev .sk')) fillTelegram();
     renderSide();
-    if (fresh) { const nw = list.find((a) => a.id === newest); if (nw) { PX.say(S('a11y.alert_new', 'New gap on {sym}', { sym: PX.labelText(nw) })); if (alertsSrc === 'me') toast(S('app.alerts.new', 'New gap · {sym}', { sym: PX.labelText(nw) })); } }
+    if (fresh) { const nw = list.find((a) => a.id === newest); if (nw) { PX.say(S('a11y.alert_new', 'New gap on {sym}', { sym: PX.labelText(nw) })); if (alertsSrc === 'me') toast(S('app.alerts.new', 'New gap · {sym}', { sym: PX.labelText(nw) }), nw); } }
     if (params.get('pair') && params.get('close') !== '1' && !openedFromLink) openFromLink();
   }
   async function loadMe() {
@@ -236,8 +240,9 @@
   }
   function renderSide() {
     const open = AL ? AL.filter((a) => a.ended_at == null).length : null;
-    const pairsN = ST && ST.counts && ST.counts.pairs > 0 ? ST.counts.pairs : null;
-    const posN = POS && POS.filter(hedged).length ? POS.filter(hedged).length : null;
+    // the count All markets opens with (Liquid only is on by default), so the menu and the page say one number
+    const pairsN = ST && ST.pairs && ST.pairs.length ? ST.pairs.filter((p) => p.liquid).length || null : null;
+    const posN = POS ? POS.filter((p) => hedged(p) || (POS_PART && !hedged(p))).length || null : null;
     put($('#side'), `<div class="sgrp"><span class="t-label">${esc(S('app2.nav.group.live', 'Live'))}</span>${item('alerts', 'app2.nav.alerts', 'Live gaps', open)}${item('pairs', 'app2.nav.pairs', 'All markets', pairsN)}</div>
       <div class="sgrp"><span class="t-label">${esc(S('app2.nav.group.mine', 'Yours'))}</span>${item('positions', 'app2.nav.positions', 'Positions', posN)}${item('presets', 'app.nav.presets', 'Presets')}${item('telegram', 'app.nav.telegram', 'Telegram')}${item('settings', 'app2.nav.settings', 'Settings')}</div>
       <div class="sgrp"><span class="t-label">${esc(S('app2.nav.group.help', 'Help'))}</span>${item('how', 'app2.nav.how', 'How it works')}${item('token', 'nav.token', 'Token')}${item('faq', 'nav.faq', 'FAQ')}</div>
@@ -366,7 +371,7 @@
     } else if (view === 'positions') {
       el.innerHTML = `<section class="auto" id="auto" hidden></section><div id="poWrap" class="stack gap-32"></div>`; $('#rail').innerHTML = ''; fillAuto(); fillPositions();
     } else if (view === 'presets') {
-      el.innerHTML = `<section class="boardp" id="prCase"><div id="prBody"></div></section><section class="rblock"><div class="rblock__h"><h2 class="t-h3">${esc(S('app.presets.live_title', 'Open on this preset now'))}</h2><span class="t-small">${esc(signedIn() ? S('app.presets.main_note', '') : S('app.presets.main_note_public', 'Sign in and this becomes your main preset for alerts and Telegram.'))}</span></div><div class="rbox rbox--4"><table class="tbl tbl--fixed" data-table data-live id="prLive"></table></div><span class="t-small" id="prLiveN">\u00a0</span></section>`;
+      el.innerHTML = `<section class="boardp" id="prCase"><div id="prBody"></div></section><section class="rblock"><div class="rblock__h"><h2 class="t-h3">${esc(S('app.presets.live_title', 'Open on this preset now'))}</h2><span class="t-small">${esc(signedIn() ? S('app.presets.main_note', '') : S('app.presets.main_note_public', 'Sign in and this becomes your main preset for alerts and Telegram.'))}</span></div><div class="rbox rbox--4"><table class="tbl tbl--fixed" data-table data-live id="prLive"></table></div><div class="rblock__f">${pagerHtml('r')}</div></section>`;
       $('#rail').innerHTML = ''; fillPrLive(); fillPresets();
     } else if (view === 'telegram') {
       el.innerHTML = `<section class="panelx" id="tgp"></section>`; $('#rail').innerHTML = ''; fillTelegram();
@@ -377,6 +382,10 @@
     }
     banners();
   }
+  // ≥ 1440: the rail scrolls inside itself when the ticket is taller than the window — the side that has more fades (data-more t / b)
+  function railHint() { const r = $('#rail'); if (!r) return; const m = [];
+    if (wide() && !r.hidden) { if (r.scrollTop > 1) m.push('t'); if (r.scrollTop + r.clientHeight < r.scrollHeight - 1) m.push('b'); }
+    const v = m.join(' '); if ((r.dataset.more || '') !== v) r.dataset.more = v; }
   function railFor(v) {
     const r = $('#rail');
     // the rail is the ticket alone (fits one screen); activity and the exchanges follow the detail
@@ -422,19 +431,21 @@
   // ended in the last 24 h are their own list (Open · Ended switch); a row opens the detail ------------------------------------------------
   let selId = null, alWhich = 'open', pinKey = null;
   const P_PAGE = 10, O_PAGE = 6;
-  const AL_PAGE = () => (innerWidth >= 1440 ? 10 : 6);
-  const PG = { al: 0, p: 0, o: 0 };
+  const AL_PAGE = () => (innerWidth >= 1440 ? 8 : 6);
+  const PG = { al: 0, p: 0, o: 0, r: 0 };
   const pagerHtml = (k) => `<span class="pager" id="pg-${k}"><button class="btn btn--icon" type="button" data-btn="icon" data-pg="${k}" data-d="-1" aria-label="${esc(S('a11y.pager.prev', 'Previous page'))}">${ic('left')}</button><span class="t-small" id="pgn-${k}">—</span><button class="btn btn--icon" type="button" data-btn="icon" data-pg="${k}" data-d="1" aria-label="${esc(S('a11y.pager.next', 'Next page'))}">${ic('right')}</button></span>`;
   // one page of a list: clamps the page, writes «1–10 / 32», enables ‹ ›
+  // a short list never ends on a page of one row: then every page holds one row less (7 open gaps on pages of 6 → 5 + 2, not 6 + 1)
   function page(k, list, size) {
-    const n = list.length, pages = Math.max(1, Math.ceil(n / size)); PG[k] = Math.min(Math.max(0, PG[k]), pages - 1);
+    const n = list.length; if (n > size && n < size * 4 && size > 2 && n % size === 1) size -= 1;
+    const pages = Math.max(1, Math.ceil(n / size)); PG[k] = Math.min(Math.max(0, PG[k]), pages - 1);
     const a = PG[k] * size, b = Math.min(n, a + size);
-    const c = $('#pgn-' + k); if (c) { const id = k === 'p' ? 'app.pager.markets' : k === 'o' ? 'app.pager.positions' : alWhich === 'ended' ? 'app.pager.alerts' : 'app.pager.gaps'; const t = S(id, '{from}–{to} of {n}', { from: n ? a + 1 : 0, to: b, n }); if (c.textContent !== t) c.textContent = t; }
+    const c = $('#pgn-' + k); if (c) { const id = k === 'p' || k === 'r' ? 'app.pager.markets' : k === 'o' ? 'app.pager.positions' : alWhich === 'ended' ? 'app.pager.alerts' : 'app.pager.gaps'; const t = S(id, '{from}–{to} of {n}', { from: n ? a + 1 : 0, to: b, n }); if (c.textContent !== t) c.textContent = t; }
     $$(`[data-pg="${k}"]`).forEach((x) => { x.disabled = +x.dataset.d < 0 ? PG[k] === 0 : PG[k] >= pages - 1; });
     const pgE = $('#pg-' + k); if (pgE && pgE.hidden !== !n) pgE.hidden = !n;
     return list.slice(a, b);
   }
-  document.addEventListener('click', (e) => { const b = e.target.closest('[data-pg]'); if (!b) return; PG[b.dataset.pg] += +b.dataset.d; ({ al: () => fillAlerts(false), p: fillPairs, o: fillPositions })[b.dataset.pg](); });
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-pg]'); if (!b) return; PG[b.dataset.pg] += +b.dataset.d; ({ al: () => fillAlerts(false), p: fillPairs, o: fillPositions, r: fillPrLive })[b.dataset.pg](); });
   const sortHead = (t) => `${t}<span class="sorted" aria-hidden="true">↓</span><span class="sr">${esc(S('a11y.sort.gap', 'Sorted by gap per hour, widest first'))}</span>`;
   const alCols = () => narrow()
     ? [{ k: 'm', t: esc(S('app.alerts.col.market', 'Market')) }, { k: 'g', t: sortHead(esc(S('app.alerts.col.net', 'Gap / h'))), a: 'end', w: 'w-fig', x: 'aria-sort="descending"' }]
@@ -617,13 +628,15 @@
   // the sticky trade bar (≤ 1023, above the tab bar): the selected gap — coin, name, $ / h, «Open both legs» opens the sheet
   function tbHide() { const tb = $('#tradebar'); if (tb) tb.hidden = true; }
   let TBL = null; const tbRedraw = () => { const tb = $('#tradebar'); if (TBL && tb && !tb.hidden) tradebar(...TBL); };
+  // under 400 px the bar's figure drops the spaces around «/» («$308,586/h» fits the bar's 101 px)
+  const tbTxt = (t) => (innerWidth < 400 ? t.replace(/\s*\/\s*/, '/') : t);
   function tradebar(a, p, onGo) {
     const tb = $('#tradebar'); if (!tb) return;
     if (wide() || !RAIL[view]) { tb.hidden = true; return; }
     TBL = [a, p, onGo];
     // the bar's $ / h is on the size the ticket shows (its last choice), never on a fixed $10,000 next to a ticket set to $1,000
     const live = a.ended_at == null, net = a.id != null ? alertNet(a) : p.net, v = perH(net, PX.ticketPreset(main() || { size_usd: size(), leverage: 2 }).size_usd), gap = hasGap(net);
-    put(tb, `<div class="tbar__in" data-ctx="row">${coin(a)}<div class="tbar__t"><span class="t-name">${lbw(a)}</span><span class="t-num ${gap ? (live ? PX.gc(v) : 'c-2') : 'c-3'}">${gap ? esc(S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(v) })) : '—'}</span></div><button class="btn btn--primary" type="button" data-btn="primary" data-tbgo>${esc(S('app2.steps.cta', 'Open both legs'))}</button></div>`);
+    put(tb, `<div class="tbar__in" data-ctx="row">${coin(a)}<div class="tbar__t"><span class="t-name">${lbw(a)}</span><span class="t-num ${gap ? (live ? PX.gc(v) : 'c-2') : 'c-3'}">${gap ? esc(tbTxt(S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(v) }))) : '—'}</span></div><button class="btn btn--primary" type="button" data-btn="primary" data-tbgo>${esc(S('app2.steps.cta', 'Open both legs'))}</button></div>`);
     tb.hidden = false;
     const g = $('[data-tbgo]', tb);
     g.onclick = onGo || (() => { const cur = pinA() || (AL && AL.find((x) => x.id === selId)) || a; const pp = byKey()[cur.key] || p; openSheet(cur, pp, PCACHE[cur.key] && PCACHE[cur.key].d ? PCACHE[cur.key].d.hours || [] : null); });
@@ -683,12 +696,11 @@
     return ST.pairs.filter((q) => q.liquid && hasGap(q.net) && (E.classes || []).includes(q.cls) && (q.net / 100) * sz >= thUsd - 1e-9 && (q.payback_h == null || !(+E.max_payback_h > 0) || q.payback_h <= +E.max_payback_h)).sort((a, b) => b.net - a.net); };
   function fillPrLive() {
     const el = $('#prLive'); if (!el) return;
-    const cols = miniCols(), cnt = $('#prLiveN');
-    if (signedIn() && PR_ERR) { put(el, TH(cols) + `<tbody><tr><td data-col="m"><span class="t-small">${esc(S('app.presets.load_error', "Couldn't load your presets. Nothing was changed."))}</span></td><td data-col="g"></td></tr></tbody>`); if (cnt) cnt.textContent = '\u00a0'; return; }
+    const cols = miniCols();
+    if (signedIn() && PR_ERR) { put(el, TH(cols) + `<tbody><tr><td data-col="m"><span class="t-small">${esc(S('app.presets.load_error', "Couldn't load your presets. Nothing was changed."))}</span></td><td data-col="g"></td></tr></tbody>`); const pg = $('#pg-r'); if (pg) pg.hidden = true; return; }
     if (!ST || (signedIn() && PRESETS == null)) { put(el, TH(cols) + `<tbody>${skRows(cols, 4)}</tbody>`); return; }
     const E = ED || main() || defaultPreset(), sz = +E.size_usd || PX.PUB;
-    const all = prMatch(E), list = all.slice(0, 4);
-    if (cnt) { const t = all.length ? S('app.pager.markets', '{from}–{to} of {n} markets', { from: 1, to: list.length, n: all.length }) : '\u00a0'; if (cnt.textContent !== t) cnt.textContent = t; }
+    const all = prMatch(E), list = page('r', all, 4);
     put(el, TH(cols) + `<tbody>${list.length ? list.map((p) => `<tr><td data-col="m"><a class="mkt" href="${pairUrl(p.key)}">${coin(p)}<span class="nm"><span class="t-name">${label(p)}</span>${legs(p.long)}</span></a></td><td data-col="g" class="r"><span class="t-num ${PX.gc((p.net / 100) * sz)}">${esc(S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd((p.net / 100) * sz) }))}</span></td></tr>`).join('')
       : `<tr><td data-col="m"><span class="t-small">${esc(S('app.empty.alerts', 'No gap reaches this preset right now.'))}</span></td><td data-col="g"></td></tr>`}</tbody>`);
   }
@@ -749,8 +761,8 @@
     const hi = (t) => { const s = String(t || ''); if (!q) return esc(s); const i = s.toLowerCase().indexOf(q); return i < 0 ? esc(s) : esc(s.slice(0, i)) + `<mark>${esc(s.slice(i, i + q.length))}</mark>` + esc(s.slice(i + q.length)); };
     const name = (m) => PX.labelText(m);
     // the section count is every open gap that matches, the list shows the widest few
-    const alAll = openAlerts().filter((a) => hit(name(a)) || hit(a.sym)), al = alAll.slice(0, q ? 5 : 4);
-    const pr = (ST ? ST.pairs : []).filter((p) => q && (hit(name(p)) || hit(p.sym))).sort((a, b) => (b.liquid - a.liquid) || (b.net - a.net)).slice(0, 6);
+    const alAll = openAlerts().filter((a) => hit(name(a)) || hit(a.sym) || hit(a.label)), al = alAll.slice(0, q ? 5 : 4);
+    const pr = (ST ? ST.pairs : []).filter((p) => q && (hit(name(p)) || hit(p.sym) || hit(p.label))).sort((a, b) => (b.liquid - a.liquid) || (b.net - a.net)).slice(0, 6);
     const pg = PAGES.filter((x) => hit(S(x[1], x[2])) || (q.length > 2 && hit(S(x[3], x[4], { pairs: '' }))));
     const rl = (t) => `<span class="t-label ck__rl" data-req="cmdk-label" data-col="r">${esc(t)}</span>`;
     const items = [], sec = (title, list, row, total) => list.length ? `<div class="ck__sec" role="presentation"><span></span><span class="t-label" data-col="n" data-align="start">${esc(title)}</span><span class="t-nums" aria-hidden="true" data-col="r" data-align="end">${total ?? list.length}</span></div>` + list.map((x) => { items.push(x); return row(x, items.length - 1); }).join('') : '';
@@ -776,8 +788,8 @@
 
   // one error block for a read that failed: what failed, the last good read, Retry (in the place of the rows — same height)
   function errBox(msg, at, what, busy) {
-    const last = at ? S('state.error.last', 'Last data {ago}', { ago: PX.ago(at) }) : busy ? '' : S('state.error.retrying', 'Retrying…');
-    return `<div class="banner banner--dn" role="status"><div class="stack gap-4"><span class="t-body"${busy ? ' data-busy' : ''}>${esc(msg)}</span>${last ? `<span class="t-small">${esc(last)}</span>` : ''}</div><button class="btn btn--row" type="button" data-btn="row" data-retry="${what}">${esc(S('state.error.retry', 'Retry'))}</button></div>`;
+    const last = at ? S('state.error.last', 'Last data {ago}', { ago: PX.ago(at) }) : '';
+    return `<div class="banner banner--dn" role="status"><div class="stack gap-4"><span class="t-body"${busy ? ' data-busy' : ''}>${esc(msg)}</span>${last ? `<span class="t-small">${esc(last)}</span>` : ''}</div><button class="btn btn--row" type="button" data-btn="row" data-retry="${what}"${busy ? ' disabled' : ''}>${esc(S('state.error.retry', 'Retry'))}</button></div>`;
   }
   function bindRetry(root) {
     $$('[data-retry]', root).forEach((b) => { if (b.dataset.b) return; b.dataset.b = 1; b.addEventListener('click', () => {
@@ -959,7 +971,7 @@
   function pairRow(p, cols) {
     const r = result(p), L = p.hl.side === 'long' ? 'hl' : 'lt', idx = POS.indexOf(p);
     const cell = {
-      m: `<td data-col="m"><span class="mkt">${coin(p)}<span class="nm"><span class="row gap-8"><span class="t-name">${label(p)}</span>${dex(p)}</span>${legs(L)}</span></span></td>`,
+      m: `<td data-col="m"><span class="mkt">${coin(p)}<span class="nm"><span class="row gap-8"><span class="t-name">${label(p)}</span>${dex(byKey()[p.key] || p)}</span>${legs(L)}</span></span></td>`,
       n: `<td data-col="n" class="r"><span class="fig"><span class="t-num ${p.net_now != null ? PX.gc((p.net_now / 100) * r.notional) : 'c-3'}">${p.net_now != null ? esc(usd((p.net_now / 100) * r.notional) + ' / h') : '—'}</span><span class="t-nums">${esc(nb(pct(p.net_now) + ' / h'))}</span></span></td>`,
       v: `<td data-col="v" class="r"><span class="t-num">${usd(r.notional)}</span></td>`,
       r: `<td data-col="r" class="r"><span class="fig"><span class="t-num ${PX.gc(r.total)}">${sign(r.total)}</span><span class="t-nums">${esc(sign(r.fh + r.fl))}</span></span></td>`,
@@ -975,7 +987,7 @@
   function unkRow(p, cols) {
     const g = p.hl || p.lt || {}, val = (+(p.hl && p.hl.value) || 0) + (+(p.lt && p.lt.value) || 0);
     const cell = {
-      m: `<td data-col="m"><span class="mkt">${coin(p)}<span class="nm"><span class="row gap-8"><span class="t-name">${label(p)}</span>${dex(p)}</span><span class="row gap-8">${g.side ? tag(g.side) : ''}<span class="dotline t-small">${dot('off')}<span>${esc(S('app.positions.unknown_row', 'Status unknown'))}</span></span></span></span></span></td>`,
+      m: `<td data-col="m"><span class="mkt">${coin(p)}<span class="nm"><span class="row gap-8"><span class="t-name">${label(p)}</span>${dex(byKey()[p.key] || p)}</span><span class="row gap-8">${g.side ? tag(g.side) : ''}<span class="dotline t-small">${dot('off')}<span>${esc(S('app.positions.unknown_row', 'Status unknown'))}</span></span></span></span></span></td>`,
       n: `<td data-col="n" class="r"><span class="t-num c-3">—</span></td>`,
       v: `<td data-col="v" class="r"><span class="t-num">${val ? usd(val) : '—'}</span></td>`,
       r: `<td data-col="r" class="r"><span class="t-num c-3">—</span></td>`,
@@ -994,7 +1006,7 @@
     const liqFmt = (x) => { x = +x; if (!isFinite(x)) return '—'; if (Math.abs(x) >= 1000) return x.toLocaleString('en-US', { maximumFractionDigits: 2 });
       let t = x.toPrecision(5); if (/e/i.test(t)) t = String(x); return t.includes('.') ? t.replace(/0+$/, '').replace(/\.$/, '') : t; };
     const legLine = (v) => { const g = p[v], d = g.liq_dist_pct; const dc = d != null && isFinite(+d) ? (Math.abs(+d) < 5 ? ' c-dn' : Math.abs(+d) < 10 ? ' c-warn' : '') : ''; return `<div class="legline"><div class="row">${tag(g.side)}${PX.vname(v)}</div><span class="t-small${dc}">${g.liq ? esc(S('app.positions.liq_line', 'Liquidation price {price} · {pct}% away', { price: '$' + liqFmt(g.liq), pct: d != null ? Math.abs(+d).toFixed(1) : '—' })) : '—'}</span></div>`; };
-    const hrsEst = (p.hours_est || []).slice(-24).reverse();
+    const hrsAll = (p.hours_est || []).slice(-24).reverse(), hrsEst = hrsAll.slice(0, 6), hrsTot = hrsAll.reduce((t, h) => t + (+h.usd || 0), 0);
     const tr = document.createElement('tr'); tr.className = 'xrow';
     tr.innerHTML = `<td colspan="${r.children.length}"><div class="pexp">
       <div class="stack gap-16"><h3 class="t-h3">${esc(S('app.positions.result.title', 'Result so far'))}</h3><dl class="kv">
@@ -1003,7 +1015,7 @@
         <dt class="t-body">${esc(S('app.positions.result.fees', 'Fees'))}</dt><dd class="t-num">${sign(-res.fees)}</dd>
         <dt class="t-body">${esc(S('app.positions.result.drift', 'Price drift'))}</dt><dd class="t-num">${sign(res.drift)}</dd></dl>${legLine(L)}${legLine(Sx)}</div>
       <div class="stack gap-16"><h3 class="t-h3">${esc(S('app.positions.hours.title', 'Paid hours'))}</h3><p class="t-small">${esc(S('app.positions.hours.est', ''))}</p>
-        <dl class="kv">${hrsEst.length ? hrsEst.map((h) => `<dt class="t-body">${esc(S('app.positions.hours.row', '{time} UTC', { time: PX.clock(h.ts).replace(' UTC', '') }))}</dt><dd class="t-num${h.usd < 0 ? ' c-dn' : ''}">${sign(+h.usd)}</dd>`).join('') : `<dt class="t-small">${esc(S('app.empty.history', ''))}</dt><dd></dd>`}</dl></div>
+        <dl class="kv">${hrsEst.length ? hrsEst.map((h) => `<dt class="t-body">${esc(S('app.positions.hours.row', '{time} UTC', { time: PX.clock(h.ts).replace(' UTC', '') }))}</dt><dd class="t-num${h.usd < 0 ? ' c-dn' : ''}">${sign(+h.usd)}</dd>`).join('') + (hrsAll.length > hrsEst.length ? `<dt class="t-body pexp__tot">${esc(S('app.positions.hours.total', 'All {n} h', { n: hrsAll.length }))}</dt><dd class="t-num pexp__tot${hrsTot < 0 ? ' c-dn' : ''}">${sign(hrsTot)}</dd>` : '') : `<dt class="t-small">${esc(S('app.empty.history', ''))}</dt><dd></dd>`}</dl></div>
         ${r.querySelector('[data-close]') ? '' : `<div class="pexp__act"><button class="btn btn--secondary btn--block" type="button" data-btn="secondary" data-xclose="${r.dataset.idx}">${esc(S('app.positions.close_both', 'Close both legs'))}</button></div>`}</div></td>`;
     r.after(tr); r.classList.add('open'); r.setAttribute('aria-expanded', 'true');
     const xb = $('[data-xclose]', tr); if (xb) xb.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); closeBoth(POS[+xb.dataset.xclose]); });
@@ -1015,11 +1027,11 @@
       const full = esc(S('app.positions.close_' + one, one === 'hl' ? 'Close on Hyperliquid' : 'Close on Lighter')), inner = `${venue(one, 1)}<span>${esc(S('app.positions.close_short', 'Close'))}</span>`;
       const act = p.key && byKey()[p.key] ? `<button class="btn btn--row" type="button" data-btn="row" data-close="${idx}" aria-label="${full}" title="${full}">${inner}</button>`
         : `<a class="btn btn--row" data-btn="row" href="${tradeUrl(one, p)}" target="_blank" rel="noopener" aria-label="${full}" title="${full}">${inner}</a>`;
-      const cell = { m: `<td data-col="m"><span class="mkt">${coin(p)}<span class="nm"><span class="row gap-8"><span class="t-name">${label(p)}</span>${dex(p)}</span><span class="row gap-8">${tag(g.side)}<span class="dotline t-small">${dot('warn')}<span>${esc(S('app.positions.single', 'Not hedged'))}</span></span></span></span></span></td>`,
+      const cell = { m: `<td data-col="m"><span class="mkt">${coin(p)}<span class="nm"><span class="row gap-8"><span class="t-name">${label(p)}</span>${dex((p.key && byKey()[p.key]) || p)}</span><span class="row gap-8">${tag(g.side)}<span class="dotline t-small">${dot('warn')}<span>${esc(S('app.positions.single', 'Not hedged'))}</span></span></span></span></span></td>`,
         v: `<td data-col="v" class="r"><span class="fig"><span class="t-num">${usd(+g.value || 0)}</span><span class="t-nums${(+g.upnl || 0) < 0 ? ' c-dn' : ''}">${sign(+g.upnl || 0)}</span></span></td>`,
         f: `<td data-col="f" class="r"><span class="t-num">${g.funding_usd != null ? sign(+g.funding_usd) : '—'}</span></td>`, a: `<td data-col="a" class="r">${act}</td>` };
       return `<tr>${cols.map((c) => cell[c.k]).join('')}</tr>`; };
-    return `<section class="boardp"><div class="boardp__h"><div class="tabs"><span class="tab" aria-selected="true">${esc(S('app.positions.other.title', 'Other positions on these accounts · {n}', { n: other.length }))}</span></div></div>
+    return `<section class="boardp"><div class="boardp__h"><div class="tabs"><span class="tab" aria-selected="true">${esc(S('app.positions.other.title', 'Other positions on these accounts · {n}', { n: '' }).replace(/[\s·]+$/, ''))} <span class="t-nums">${other.length}</span></span></div></div>
       <div class="boardp__f" style="box-shadow:none"><span class="t-small">${esc(S('app.positions.other.note', ''))}</span></div><div class="board${other.length > O_PAGE ? ' board--o' : ''}"><table class="tbl tbl--fixed" data-table>${TH(cols)}<tbody>${page('o', other, O_PAGE).map(row).join('')}</tbody></table></div>
       ${other.length > O_PAGE ? `<div class="boardp__f"><span></span>${pagerHtml('o')}</div>` : ''}</section>`;
   }
@@ -1072,7 +1084,7 @@
           ${field('max_payback_h', S('app.presets.payback.label', 'Max hours to cover fees'), fmtIn('max_payback_h', ED.max_payback_h), S('app.presets.payback.help', ''), esc(S('app.presets.unit_h', 'h')))}
         </div>
         ${ownGate ? `<p class="t-small row gap-12">${PX.badge('holder')}<span>${esc(S('app.presets.threshold.gate', ''))}</span></p>` : ''}
-        <div class="tgl-row"><div class="stack gap-8"><span class="t-ui tgl__t">${esc(S('app.presets.stop.label', 'Stop when the gap flips'))}<span class="tgl__b">${hb('whale')}</span></span><span class="t-small">${esc(S('app.presets.stop.help', ''))}</span></div><button class="switch" type="button" data-btn="switch" role="switch" aria-checked="${!!ED.stop_on_flip}" data-stop aria-label="${esc(S('app.presets.stop.label', 'Stop when the gap flips'))}"><span><i></i></span></button></div>
+        <div class="tgl-row"><div class="stack gap-8"><span class="t-ui tgl__t">${esc(S('app.presets.stop.label', 'Stop when the gap flips'))}<span class="tgl__b">${hb('whale')}</span></span><span class="t-small">${esc(S('app.presets.stop.help', ''))}</span></div><button class="switch" type="button" data-btn="switch" role="switch" aria-checked="${!holdGate && !!ED.stop_on_flip}" data-stop${holdGate ? ' disabled' : ''} aria-label="${esc(S('app.presets.stop.label', 'Stop when the gap flips'))}"><span><i></i></span></button></div>
         ${field('hold_h', S('app.presets.hold.label', 'Hold time'), fmtIn('hold_h', ED.hold_h), S('app.presets.hold.help', ''), esc(S('app.presets.unit_h', 'h')))}
         ${holdGate ? `<p class="t-small row gap-12">${PX.badge('whale')}<span>${esc(S('app.presets.hold.gate', 'Hold time is a Whale feature: $200 of $HYDUO.'))}</span></p>` : ''}
         <div class="stack gap-16"><span class="t-ui">${esc(S('app.presets.coins.label', 'Markets'))}</span><span class="t-small">${esc(S('app.presets.coins.help', ''))}</span><div class="chips" role="group" aria-label="${esc(S('a11y.presets.markets', 'Markets in this preset'))}">${chips}</div>${(ED.classes || []).length ? '' : `<span class="hint hint--err" role="alert">${esc(S('app.presets.invalid.classes', 'Markets: pick at least one class.'))}</span>`}${matchN != null ? `<span class="t-small">${esc(S('app.presets.match', '{n} markets match now', { n: matchN }))}</span>` : ''}</div>
@@ -1264,7 +1276,7 @@
   function tgCardHtml() {
     const tgOff = !!(CFG.features && CFG.features.telegram === false), linked = !!(TGS && TGS.linked);
     const txt = tgOff ? S('app.telegram.unavailable', '') : !signedIn() ? S('app.telegram.card_signed_out', 'Sign in to send alerts from your main preset to Telegram.') : linked ? S('app.telegram.linked', '', { username: TGS.username || '' }) : S('app.telegram.card', '');
-    const act = tgOff ? '' : !signedIn() ? (WS.status === 'unconfigured' ? '' : `<button class="btn btn--secondary" type="button" data-btn="secondary" data-signin style="align-self:flex-start">${esc(S('app.signin.button', 'Sign in'))}</button>`)
+    const act = tgOff || !signedIn() ? ''
       : `<a class="btn btn--secondary" data-btn="secondary" href="/app/telegram" data-view="telegram" style="align-self:flex-start">${esc(linked ? S('app.settings.telegram.manage', 'Manage Telegram') : S('app.settings.telegram.cta', 'Link Telegram'))}</a>`;
     return `<h2 class="t-h3">${esc(S('app.settings.telegram.title', 'Telegram'))}</h2><p class="t-body c-2 tgname">${esc(txt)}</p>${act}`;
   }
@@ -1382,6 +1394,7 @@
         p: `<td data-col="p" class="r"><span class="t-num">${gap ? hrs(p.payback_h) : '—'}</span></td>` };
       return `<tr class="is-link${p.stale ? ' is-stale' : ''}" data-key="${esc(p.key)}" tabindex="0" aria-current="${p.key === pairSel}">${cols.map((c) => cell[c.k]).join('')}</tr>`; };
     putRows(el, shown.length ? shown.map(row).join('') : `<tr><td data-col="m" colspan="${cols.length}"><span class="t-small">${esc(S('app.empty.pairs', 'No markets match this filter.'))}</span></td></tr>`, 'key');
+    const pb = $('#pBox'); if (pb) pb.classList.toggle('is-empty', !shown.length);
     // row taps: delegated (below)
     const sig = pairsCls + '|' + pairsQ + '|' + pairsLiquid; if (fillPairs.sig != null && fillPairs.sig !== sig) PX.say(S('a11y.pairs.count', '{n} markets shown', { n: ps.length })); fillPairs.sig = sig;
     if (!pairSel && shown[0]) pairSel = shown[0].key;
@@ -1430,10 +1443,10 @@
   }
 
   // ---- toasts: fixed stack (bottom-right; above the tab bar on phones) — never moves the page ------------------------------------------
-  function toast(t) {
+  function toast(t, m) {
     const box = $('#toasts'); if (!box || !t) return;
     const el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status');
-    el.innerHTML = `${dot('acc')}<span class="t-small c-1">${esc(t)}</span>`;
+    el.innerHTML = `${m ? coin(m) : dot('acc')}<span class="t-small c-1">${esc(t)}</span>`;
     box.appendChild(el); while (box.children.length > 3) box.firstElementChild.remove();
     requestAnimationFrame(() => el.classList.add('on'));
     setTimeout(() => { el.classList.remove('on'); setTimeout(() => el.remove(), 400); }, 6000);

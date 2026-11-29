@@ -184,6 +184,14 @@ def who_pays(f) -> str:
     return "nobody pays" if not f else "longs pay shorts" if f > 0 else "shorts pay longs"
 
 
+def fund_txt(venue: str, f) -> str:
+    """One exchange's funding for the model: who pays whom and the amount without a sign («on Lighter shorts pay longs 0.0005%/h»)."""
+    f = float(f)
+    if abs(f) < 0.00005:
+        return f"on {venue} nobody pays (about 0%/h)"
+    return f"on {venue} {who_pays(f)} {upct(f)}/h"
+
+
 def flips(hours: list[dict]) -> int:
     """Times the settled hourly gap changed sign in the hours given (zero hours skipped)."""
     s = [1 if h.get("net", 0) > 0 else -1 for h in hours if h.get("net") not in (None, 0)]
@@ -237,14 +245,21 @@ def facts(doc: dict, now: float | None = None, size: float = SIZE) -> dict | Non
                    + (f" (the {dex} market list on Hyperliquid)" if dex else "") + f", {lt['name']} on Lighter",
          "as_of": (f"Numbers as of {clock(as_of)} (Free view, {round((p.get('delay_s') or 0) / 60)} min delay)" if delayed
                    else f"Live numbers, read at {clock(as_of)}"),
-         "funding": f"Funding per hour now: Hyperliquid {pct(hl['f'])}/h ({who_pays(hl['f'])}), Lighter {pct(lt['f'])}/h ({who_pays(lt['f'])}). "
+         # no signed rate goes to the model: «a long collects −0.0005%/h» (r6, BTC) read as «pays». Each exchange's funding is an
+         # amount without a sign and a verb (who pays whom), each leg of the gap the amount it receives or pays — the ticket's
+         # «you get / you pay» (core.js tkYou: a long gets −rate, a short gets +rate; under 0.00005 % it is «≈ 0»)
+         "funding": f"Funding per hour now: {fund_txt('Hyperliquid', hl['f'])}, {fund_txt('Lighter', lt['f'])}. "
                     f"Paid every hour; the rate is reset each hour"}
     if gap:
         def leg(v, side):
             r = float((hl if v == "hl" else lt)["f"])
             g = -r if side == "long" else r
-            return f"{side} on {VN[v]}: you {'get' if g >= 0 else 'pay'} {upct(g)}/h"
-        f["direction"] = f"The gap: long on {VN[long]}, short on {VN[short]}. {leg(long, 'long')}; {leg(short, 'short')}"
+            if abs(g) < 0.00005:
+                return f"{side.capitalize()} {VN[v]} leg: about 0%/h (nothing to receive or pay)"
+            return f"{side.capitalize()} {VN[v]} leg: {'receives' if g > 0 else 'pays'} {upct(g)}/h"
+        f["direction"] = f"The gap: long on {VN[long]}, short on {VN[short]}"
+        f["long_leg"] = leg(long, "long")
+        f["short_leg"] = leg(short, "short")
         f["gap"] = f"Gap in this direction: {pct(net)}/h, {usd(net / 100 * size)}/h on {usd(size)} a leg"
         rt = float(p.get("fees_pct") or 0)                # the round trip: open and close both legs, % of one leg (the ticket's «Fees covered in»)
         pb = p.get("payback_h")
@@ -276,6 +291,8 @@ SYSTEM = (
     "- Write 4 to 6 lines, each one short sentence (under 25 words). No markdown, no bullets, no headings, no emoji, no exclamation marks.\n"
     "- Never label or number the lines.\n"
     "- Start with why there is a gap here: which exchange pays more funding and which side collects it. If there is no gap, say so.\n"
+    "- Funding is given as amounts without a sign, each with its verb (receives, pays, longs pay shorts). Keep the verb with its amount; "
+    "never add a + or − sign to a funding amount and never say a leg receives a negative amount.\n"
     "- Next, how steady it has been: hours on the same side, hours in a row, flips in 24 h.\n"
     "- Then the main risks, one per line: funding resets every hour and can flip; each leg has its own margin and can be liquidated on its "
     "own exchange; the price gap between the two exchanges; fees and how long the gap takes to cover them; thin liquidity if the facts say so.\n"

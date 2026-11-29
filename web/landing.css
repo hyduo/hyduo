@@ -23,8 +23,9 @@
 .hero .badges{flex-direction:column;align-items:flex-start;row-gap:12px}
 .hero .hb{align-items:flex-start;text-wrap:balance}
 /* 1024–1279: the H1 needs eight columns for three lines at 72 px, which left the card four columns (293 px, a broken head and caption);
-   here the hero stacks as on tablets: the copy on eight columns, the card under it on the whole content width (no empty half beside it) */
-@media (min-width:1024px) and (max-width:1279px){.hero__g > .hero__copy{grid-column:1 / 9}.hero__g > .hero__obj{grid-column:1 / -1}}
+   here the hero stacks as on tablets: the copy on eight columns and the card under it on the same eight (a card on the whole width put
+   the exchange name and its rate 430–600 px apart; 768–1023 gives it six of the eight tablet columns, index.html --ct) */
+@media (min-width:1024px) and (max-width:1279px){.hero__g > .hero__copy{grid-column:1 / 9}.hero__g > .hero__obj{grid-column:1 / 9}}
 
 
 /* the confluence object: Hyperliquid on top, Lighter below, their funding flows INTO your pair in the middle */
@@ -58,6 +59,8 @@
 @keyframes flowD{0%{transform:translateY(-12px);opacity:0}15%{opacity:1}85%{opacity:1}100%{transform:translateY(48px);opacity:0}}
 @keyframes flowU{0%{transform:translateY(12px);opacity:0}15%{opacity:1}85%{opacity:1}100%{transform:translateY(-48px);opacity:0}}
 @keyframes flowC{0%,45%{opacity:0}75%,100%{opacity:1}}
+/* data paused: nothing flows into the pair while the gaps are not read */
+.duo.is-down .duo__ch > i,.duo.is-down .duo__ch > i > b{animation:none;opacity:0}
 .duo__foot{display:flex;justify-content:space-between;align-items:center;gap:16px;padding-top:16px;box-shadow:inset 0 1px 0 var(--line-1)}
 /* a card whose content box is under 332 px (phones, 1024–1279) would wrap the foot line and the payback caption once the data lands and grow the card;
    there the foot is two fixed rows (the line, then the bars) and the core keeps the room of a two-line caption from the first frame */
@@ -83,8 +86,10 @@
 .tile__art::after{content:"";position:absolute;inset:0;z-index:1;background:repeating-linear-gradient(180deg,rgba(0,0,0,.36) 0 1px,rgba(0,0,0,0) 1px 3px),linear-gradient(180deg,rgba(6,6,7,.2) 0%,rgba(6,6,7,.1) 40%,rgba(6,6,7,.92) 100%)}
 /* rank · coin + name · figure are three grid rows in flow (never stacked layers that can meet) */
 .tile__rk{position:relative;z-index:2;justify-self:start;padding:4px 8px;background:var(--ink-0);color:var(--t-2)}
-.tile__who{position:relative;z-index:2;align-self:center;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;min-width:0}
-.tile__who .t-name{color:var(--t-1);overflow-wrap:break-word}
+.tile__who{position:relative;z-index:2;align-self:center;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;min-width:0;max-width:100%}
+/* the name always holds the room of two lines (a one-line name sits on the first), so the coin, the name and the figure stand on the
+   same axes in every tile of a row whether a name takes one line or two («SK Hynix ADR»); a word wider than the tile breaks inside it */
+.tile__who .t-name{color:var(--t-1);overflow-wrap:anywhere;max-width:100%;min-height:2lh}
 .tile__fig{position:relative;z-index:2;display:flex;flex-direction:column;align-items:stretch;gap:12px;min-width:0}
 .tile__fig > .t-figl{min-width:0;overflow-wrap:anywhere}
 .tile__sp{display:flex;min-width:0}
@@ -95,7 +100,10 @@
 .tile__fig .t-figl{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px;row-gap:4px}
 .tile__fig .t-figl > span:not(.tile__n){white-space:nowrap}
 .tile__fig .t-figl > .tile__n{min-width:0;overflow-wrap:anywhere}
-@container tile (max-width:200px){.tile__fig .t-figl{flex-direction:column;align-items:flex-start}}
+@container tile (max-width:150px){.tile__fig .t-figl{flex-direction:column;align-items:flex-start}}
+/* phones: the figure holds the room of two lines and sits on the bottom one, so «$2.63 / h» stays one line where it fits and a longer
+   figure that wraps in one tile moves nothing in its row */
+@media (max-width:767px){.tile__fig .t-figl{min-height:calc(2lh + 4px);align-content:flex-end}}
 .tile__sp .spark{width:100%;height:32px}
 .tile__meta{flex:1 1 auto;display:flex;flex-direction:column;gap:12px}
 /* the legs close every tile at one line, whether «Same side…» above takes one line or two */
@@ -104,6 +112,9 @@
 .tile__nm{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
 /* a narrow tile puts «↘ Short [mark]» on a second line instead of running past the tile edge */
 .tile__meta .legs{display:flex;flex-wrap:wrap;row-gap:8px}
+/* phones: one side per line with its word («↗ Long [mark]» over «↘ Short [mark]») in every tile, not bare arrows at 375 and two
+   lines in one tile at 390 */
+@media (max-width:767px){.tile__meta .legs{flex-direction:column;align-items:flex-start}.tile__meta .legs .legs__t{display:inline}}
 .tile--sk .tile__art{background:var(--ink-2)}
 /* the loading tile has the final tile's lines (class, rate, «Same side…», legs), so the row keeps its height when the data lands */
 .tile--sk .tile__meta > .sk:nth-child(1){height:44px}
@@ -123,14 +134,17 @@
 .mk{row-gap:var(--g);align-items:stretch}
 .mk__cls{display:flex;flex-direction:column;padding:8px 0;background:var(--ink-1);box-shadow:inset 0 0 0 1px var(--line-1)}
 .mk__rest{align-self:flex-start;margin:auto 16px 0}
-/* 1024–1279: three cards would leave a 70–120 px name column («Nasdaq 100», «SK Hynix ADR» on two lines); there the cards stack */
-@media (min-width:1024px) and (max-width:1279px){.g.mk > .mk__cls{grid-column:1 / -1}}
+/* 768–1279: two cards a row (three would leave a 90 px name column for «XYZ100:NVDA»); an odd last card takes the whole row */
+@media (min-width:768px) and (max-width:1023px){.g.mk > .mk__cls{grid-column:span 4}}
+@media (min-width:1024px) and (max-width:1279px){.g.mk > .mk__cls{grid-column:span 6}}
+@media (min-width:768px) and (max-width:1279px){.g.mk > .mk__cls:last-child:nth-child(odd){grid-column:1 / -1}}
 /* names and figures stay on one line; from 500 px the row is the icon plus its padding (the 44 px touch height is for phones) */
 .mk__cls .mkt .t-name{white-space:nowrap}
 @media (min-width:500px){.mk__cls a.mkt{min-height:0}}
 .mk__err{grid-column:1 / -1}
 .mk__cls > .mk__sk{height:222px}
-@media (max-width:499px){.mk__cls > .mk__sk{height:246px}}
+/* phones: a row is the 44 px tap height plus 12 px above and below (was 16: 77 px for one line) */
+@media (max-width:499px){.mk__cls .tbl td{padding-block:12px}.mk__cls > .mk__sk{height:230px}}
 #mkCounts:not([hidden]){display:flex;flex-wrap:wrap;column-gap:8px;row-gap:8px}
 @media (max-width:499px){#mkCounts{column-gap:16px}#mkCounts > .mk__dot{display:none}}
 .mk__cls .tbl thead th{background:transparent}
@@ -152,8 +166,8 @@
 @media (max-width:767px){.scene{padding:16px}}
 .sc{grid-area:1 / 1;display:flex;flex-direction:column;justify-content:center;gap:16px;min-width:0;opacity:0;transform:translateY(16px);transition:opacity .6s var(--ease),transform .6s var(--ease);pointer-events:none}
 .sc.on{opacity:1;transform:none;pointer-events:auto}
-/* the size segment in the demo is a picture of the control, not a control */
-.sc .seg > button{cursor:default}
+/* the size segment in the demo answers a tap (landing.js sceneSize) */
+.sc .seg > button{cursor:pointer}
 /* a narrow scene sets the four sizes two by two (one row of four has no room for a longer figure on a phone) */
 @container (max-width:400px){.sc .seg--fill{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;background:none}
   .sc .seg--fill > button:not([aria-pressed="true"]){background:var(--ink-3)}}
@@ -277,7 +291,8 @@
 .t-h2 .vm img,.t-small .vm img,.t-body .vm img{width:100%;height:100%}
 @media (max-width:767px){.tile__sp{display:none}}
 @media (max-width:767px){.tile__art{padding:12px}}
-@media (min-width:768px){.tile__art{aspect-ratio:1/1;min-height:0}}
+/* a square from 768; a narrow tile (1024–1279) whose coin, two name lines and figure need more than its width grows a little, every tile alike */
+@media (min-width:768px){.tile__art{aspect-ratio:1/1;min-height:auto}}
 /* phones / tablets: the hero painting fills the top of the stage and fades out before its end (the stage is not one picture
    covering the screen; the words and the card stand on ink) */
 .hero .lyr{inset:-48px -48px auto -48px;height:min(70%,70vh);-webkit-mask-image:linear-gradient(180deg,#000 60%,transparent);mask-image:linear-gradient(180deg,#000 60%,transparent)}
