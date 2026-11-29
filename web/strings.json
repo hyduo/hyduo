@@ -477,6 +477,7 @@
   "app.trade.fees": "Entry fees, both legs",
   "app.trade.price_gap": "Price difference",
   "app.trade.margin": "Margin on {venue}",
+  "app.trade.avail": "Free margin on {venue}",
   "app.trade.margin_value": "{need} needed · {avail} available",
   "app.trade.margin_short": "Not enough margin on {venue}: {need} needed, {avail} available.",
   "app.trade.now": "Now {usd_h} / h · fees covered in {payback_h} h",
@@ -564,6 +565,8 @@
   "app.positions.result.drift": "Price drift",
   "app.positions.hours.title": "Paid hours",
   "app.positions.hours.row": "{time} UTC",
+  "app.positions.hours.last": "Last {n} h",
+  "app.positions.hours.total": "Total, last {n} h",
   "app.positions.close_both": "Close both legs",
   "app.positions.close.title": "Close both legs on {label}",
   "app.positions.close.body": "Both legs close at market on {long_venue} and {short_venue}. This closes your whole position on this market on each exchange, including anything opened outside Hyduo.",
@@ -1074,6 +1077,7 @@
   "footer.data": "Data from the public Hyperliquid and Lighter APIs.",
   "footer.independent": "Hyduo is an independent tool, not affiliated with Hyperliquid, Lighter, Elysium or Kinetiq.",
   "footer.risk": "Not financial advice. Funding resets every hour and can flip, the two prices can drift apart, and each leg liquidates on its own exchange.",
+  "footer.risk_pair": "Not financial advice. The two prices can drift apart.",
   "footer.links.title": "Hyduo",
   "footer.links.app": "App",
   "footer.links.pairs": "All markets",
@@ -1134,6 +1138,7 @@
   "ai.limit_free": "Holders get 20 a day, Whales 200.",
   "ai.tiers": "See tiers",
   "ai.error": "The model didn't answer. This question wasn't counted. Try again or pick another model.",
+  "ai.unreach": "AI can't be reached right now. Try again in a moment.",
   "ai.busy": "Busy for a moment. Try again in a few seconds.",
   "ai.nodata": "No numbers to explain for this market right now."
 }

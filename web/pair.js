@@ -41,8 +41,7 @@
     const why = openA ? '' : !p.liquid ? S('pair.rates.thin', '') : hasGap(p) && !p.hot ? S('pair.rates.small', '') : '', pw = $('#palWhy');
     if (pw) { const ok = why && !/^pair\.rates\./.test(why); if (pw.textContent !== (ok ? why : '')) pw.textContent = ok ? why : ''; pw.hidden = !ok; }
     pal();
-    const host = $('#tkHost'), sig = JSON.stringify([p.net, p.hl.f, p.lt.f, PX.ticketPreset()]);
-    if (host.dataset.sig !== sig) { host.dataset.sig = sig; PX.ticket(host, STALE ? { ...p, net: null } : p, { onOpen: () => { location.href = '/app?pair=' + encodeURIComponent(p.key); }, onChange: () => { host.dataset.sig = ''; tbNow(); } }); }
+    pageTk(p);
     // the sheet (≤ 1023) never redraws under the visitor: its ticket's live numbers follow in place (HOTFIX-5; core.js ticketLive)
     const dl = $('#dlg'), ts = dl && dl.open ? $('#tkSheet', dl) : null; if (ts && PX.ticketLive) PX.ticketLive(ts, STALE ? { ...p, net: null } : p, sheetO(p));
     tradebar(p);
@@ -136,7 +135,15 @@
   }
   // the sheet ticket's options — the same on its first draw and on every live patch (a patch replaces them: the onChange must stay):
   // a new size redraws the trade bar and the in-page ticket
-  const sheetO = (p) => ({ onOpen: () => { location.href = '/app?pair=' + encodeURIComponent(p.key); }, onChange: () => { const h = $('#tkHost'); if (h) h.dataset.sig = ''; tbNow(); } });
+  const sheetO = (p) => ({ onOpen: () => { location.href = '/app?pair=' + encodeURIComponent(p.key); }, onChange: () => { const q = D && (D.pair || D.last); if (q) pageTk(q, true); tbNow(); } });
+  // the in-page ticket: redrawn when its numbers or the stored size change; `force` (a change made in the sheet) redraws it at once,
+  // so after the sheet closes the page ticket already says the sheet's size / mode and $ / h (never the old ones until the next poll)
+  function pageTk(p, force) {
+    const host = $('#tkHost'); if (!host || !p || !p.hl || !p.lt) return;
+    const sig = JSON.stringify([p.net, p.hl.f, p.lt.f, PX.ticketPreset()]);
+    if (!force && host.dataset.sig === sig) return;
+    host.dataset.sig = sig; PX.ticket(host, STALE ? { ...p, net: null } : p, { onOpen: () => { location.href = '/app?pair=' + encodeURIComponent(p.key); }, onChange: () => { host.dataset.sig = ''; tbNow(); } });
+  }
   // ≤ 1023 the trade bar opens the ticket as a sheet: a modal dialog over the live page (scrim, the page stays, inert)
   function sheet() {
     let d = $('#dlg'); const p = D && (D.pair || D.last); if (!d || !p) return;

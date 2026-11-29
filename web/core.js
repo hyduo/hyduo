@@ -407,6 +407,7 @@
     if (h) menu(h, nav, link);
     const f = $('footer.foot');
     const ca = caOf();
+    // c9: /pair's ticket says «Funding resets every hour and can flip. Each leg liquidates on its own exchange.» (pair.risk); its footer keeps only the rest
     // brand + one line + «Built on Elysium» (nothing under the badge saying the same) · two link columns of four (App · All markets · Token · FAQ · Roadmap | Developers · GitHub · Telegram bot · X) · the CA · legal (the network line is the badge)
     if (f) f.innerHTML = `${here === 'notfound' ? '' : '<div class="frieze" aria-hidden="true"></div>'}
       <div class="wrap"><div class="g foot__cols">
@@ -415,7 +416,7 @@
         <nav class="foot__links" style="--c:3/5;--ct:7/9;--cd:8/10" aria-label="${esc(S('a11y.nav.footer_dev', 'Developers and community'))}"><a class="t-ui" href="/developers">${esc(S('footer.links.developers', 'Developers'))}</a><a class="t-ui foot__gh" href="${GHURL}" target="_blank" rel="noopener"><span>${esc(S('footer.links.github', 'GitHub'))}</span>${GHMARK}</a><span class="tgbot"></span>${XH ? `<a class="t-ui" href="${xUrl()}" target="_blank" rel="noopener">${esc(S('footer.links.x', 'X'))}</a>` : ''}</nav>
         ${here === 'token' ? '' : `<div class="stack gap-16" style="--ct:1/9;--cd:10/13">${withToken(ca ? `<span class="t-small">${esc(S('foot.ca_live', 'Contract address'))}</span>` : `<a class="t-small lnk foot__ca" href="/token">${esc(S('foot.ca', 'Contract address: at launch'))}</a>`)}${ca ? `<div class="foot__addr">${addrHtml(ca)}<button class="btn btn--row" type="button" data-btn="row" data-copyca aria-label="${esc(S('a11y.ca.copy', 'Copy the contract address'))}">${ic('copy')}<span data-cl>${esc(S('tiers.ca.copy', 'Copy'))}</span></button></div>` : ''}</div>`}
       </div>
-      <div class="foot__legal stack gap-12"><p class="t-small">${esc(S('footer.facts', ''))} ${esc(S('footer.data', ''))}</p><p class="t-small">${esc(S('footer.independent', ''))}</p><p class="t-small">${esc(S('footer.risk', ''))}</p><p class="t-small c-3">${esc(S('footer.credit', ''))}</p><p class="t-small c-3">${esc(S('footer.copyright', '© 2026 {brand}'))}</p></div></div>`;
+      <div class="foot__legal stack gap-12"><p class="t-small">${esc(S('footer.facts', ''))} ${esc(S('footer.data', ''))}</p><p class="t-small">${esc(S('footer.independent', ''))}</p><p class="t-small">${esc(here === 'pair' ? S('footer.risk_pair', 'Not financial advice. The two prices can drift apart.') : S('footer.risk', ''))}</p><p class="t-small c-3">${esc(S('footer.credit', ''))}</p><p class="t-small c-3">${esc(S('footer.copyright', '© 2026 {brand}'))}</p></div></div>`;
     const tg = (c) => {
       const bot = c && c.tg_bot; const slot = f && f.querySelector('.tgbot');
       if (bot && slot) slot.outerHTML = `<a class="t-ui" href="https://t.me/${encodeURIComponent(bot)}" rel="noopener" target="_blank">${esc(S('footer.links.telegram', 'Telegram bot'))}</a>`;
@@ -528,7 +529,7 @@
   function tkPatch(host, p, o = {}) {
     const st = host._tk; if (!st || st.key !== tkKey(p)) return;
     st.p = p; st.o = o; st.net = tkNet(p); st.gap = tkGap(st.net); st.pb = p ? (p.payback_h_now ?? p.payback_h) : null;
-    const set = (k, t) => { const e = $(`[data-tk="${k}"]`, host); if (e && e.textContent !== t) e.textContent = t; };
+    const set = (k, t) => $$(`[data-tk="${k}"]`, host).forEach((e) => { if (e.textContent !== t) e.textContent = t; }); // c9: «max» is drawn twice in the cabinet
     const net = st.net, gap = st.gap, pb = st.pb, sz = st.bad ? null : st.sz;
     ['hl', 'lt'].forEach((v) => { const f = tkF(p, v); set('r-' + v, pct(f));
       const y = $(`[data-tk="you-${v}"]`, host); if (!y || f == null) return; const gets = v === st.long ? -f : f;
@@ -547,7 +548,9 @@
     if (!host) return;
     // a control that had the focus gets it back after the redraw (a chip, a leverage step, the mode switch, «Details»)
     const af = document.activeElement, fsel = af && host.contains(af) ? (af.id ? '#' + af.id : ['data-sz', 'data-lv', 'data-md'].map((k) => (af.hasAttribute(k) ? `[${k}="${af.getAttribute(k)}"]` : null)).find(Boolean) || (af.hasAttribute('data-tkgo') ? '[data-tkgo]' : af.classList.contains('tk__mbtn') ? '.tk__mbtn' : null)) : null;
-    // «Details» folds only in the cabinet (its rail must fit one screen); /pair keeps every line of the ticket open as before
+    // «Details» folds only in the cabinet (its rail must fit one screen); /pair keeps every line of the ticket open as before. c9: in the
+    // ≥ 1440 rail the max-leverage line, the fallback note and the Whale lock's how-to move into Details (copies drawn there, base.css
+    // shows one or the other), so the ticket fits a 900 px window with the 16 px button clearance the gate asks for
     const fold = document.body.dataset.page === 'app';
     const pr = ticketPreset(o.preset);
     // always the same four steps (no jump when the market's caps land); a step above the pair's max is shown disabled, never offered
@@ -576,7 +579,7 @@
         <span class="t-figxl" data-tk="size">${money(sz)}</span>
       </div>
       ${mode === 'size' ? `<div class="seg seg--fill tk__sz" role="radiogroup" aria-label="${esc(S('app.oneclick.size', 'Size per leg'))}" style="--n:${SIZES.length}">${SIZES.map((x) => `<button type="button" data-btn="seg" role="radio" aria-checked="${x === sz}" data-sz="${x}">${kmoney(x)}</button>`).join('')}</div>` : ''}
-      <div class="tk__legs">${legRow(long, 'long') + legRow(short, 'short')}</div>
+      <div class="tk__legs">${['hl', 'lt'].map((v) => legRow(v, v === long ? 'long' : 'short')).join('')}</div>
       <div class="tk__lev"><div class="tk__levh"><span class="t-ui">${esc(S('calc.leverage', 'Leverage'))}</span>${mx || !p ? `<span class="t-small"${mx ? ' data-tk="max"' : ''}>${esc(S('calc.max', 'Max leverage: Hyperliquid {hl}× · Lighter {lt}×', { hl: (p && p.hl && p.hl.maxlev) || '—', lt: (p && p.lt && p.lt.maxlev) || '—' }))}</span>` : ''}</div>
         <div class="seg seg--fill" role="radiogroup" aria-label="${esc(S('calc.leverage', 'Leverage'))}" style="--n:${levs.length}">${levs.map((x) => `<button type="button" data-btn="seg" role="radio" aria-checked="${x === lev}" data-lv="${x}"${levOk(x) ? '' : ' disabled'}>${x}×</button>`).join('')}</div></div>
       ${p && !gap ? '' : `<div class="tk__collect"><span class="t-ui" data-tk="usdl">${esc(p && p.delayed && p.as_of ? S('calc.per_h_asof', 'Gap at {time} UTC', { time: clock(p.as_of).replace(' UTC', '') }) : S('calc.per_h', 'The gap now'))}</span><span class="t-numl ${gap ? gc(perh) : 'c-3'}" data-tk="usd">${gap ? esc(S('calc.per_h_val', '{usd_h} / h', { usd_h: usd(perh) })) : '—'}</span></div>`}
@@ -584,12 +587,13 @@
 
       ${gated ? `<div class="tk__gate stack gap-16"><div class="tk__gh">${ic('lock')}<div class="stack gap-8"><span class="t-ui">${esc(gateShort())}</span>
           <p class="t-small">${esc(S('app.open.manual', 'Open each leg on its exchange: long on {long_venue}, short on {short_venue}, {size} each.', { long_venue: VN[long], short_venue: VN[short], size: money(sz) }))}</p></div></div>
-          <div class="row gap-12 tk__manual">${[long, short].map((v) => `<a class="btn btn--secondary" data-btn="secondary" href="${p ? tradeUrl(v, p) : '#'}" target="_blank" rel="noopener" aria-label="${esc(S('app.alerts.link.' + v, v === 'hl' ? 'See it on Hyperliquid' : 'See it on Lighter'))}">${venue(v, 1)}<span>${esc(VN[v])}</span></a>`).join('')}</div>
+          <div class="row gap-12 tk__manual">${['hl', 'lt'].map((v) => `<a class="btn btn--secondary" data-btn="secondary" href="${p ? tradeUrl(v, p) : '#'}" target="_blank" rel="noopener" aria-label="${esc(S('app.alerts.link.' + v, v === 'hl' ? 'See it on Hyperliquid' : 'See it on Lighter'))}">${venue(v, 1)}<span>${esc(VN[v])}</span></a>`).join('')}</div>
           ${fold ? '' : `<a class="t-ui lnk" href="/token">${esc(S('app.tier.cta', 'See tiers'))}<span class="ar" aria-hidden="true">→</span></a>`}</div>`
         : `<button class="btn btn--primary btn--block" type="button" data-btn="primary" data-tkgo ${p && gap && !o.closed ? '' : 'disabled'}>${esc(S('app2.steps.cta', 'Open both legs'))}</button>
           <div class="tk__note"><span class="t-small">${esc(S('app.trade.fallback', 'If the second leg fails, the first closes right away.'))}</span>${gateOpen() ? hbIn('whale') : ''}</div>`}
 
       ${fold ? `<div class="tk__more"><button class="tk__mbtn t-ui" type="button" data-btn="disclosure" aria-expanded="${TK_MORE}" aria-controls="${host.id || 'tk'}More">${esc(S('calc.details', 'Details'))}</button>` : '<div class="tk__flat" style="display:contents">'}<div class="tk__morein" id="${host.id || 'tk'}More"${fold ? (TK_MORE ? '' : ' hidden') : ' style="display:contents"'}>
+      ${fold ? `${mx ? `<span class="t-small tk__maxl" data-tk="max">${esc(S('calc.max', 'Max leverage: Hyperliquid {hl}× · Lighter {lt}×', { hl: (p && p.hl && p.hl.maxlev) || '—', lt: (p && p.lt && p.lt.maxlev) || '—' }))}</span>` : ''}${gated ? `<p class="t-small tk__manl">${esc(S('app.open.manual', 'Open each leg on its exchange: long on {long_venue}, short on {short_venue}, {size} each.', { long_venue: VN[long], short_venue: VN[short], size: money(sz) }))}</p>` : `<div class="tk__note tk__note--more"><span class="t-small">${esc(S('app.trade.fallback', 'If the second leg fails, the first closes right away.'))}</span>${gateOpen() ? hbIn('whale') : ''}</div>`}` : ''}
       <span class="t-small" data-tk="sizen">${esc(S('calc.position_note', '{size} long + {size} short.', { size: money(sz) }))}</span>
       <dl class="kv tk__kv">
         ${mode === 'margin' ? '' : `<dt class="t-body">${esc(S('calc.margin', 'Margin per leg'))}</dt><dd class="t-num" data-tk="margin">${usd(sz / lev)}</dd>`}
@@ -654,7 +658,7 @@
     const line = (k) => h.map((x, i) => (i ? 'L' : 'M') + (i * bw + bw / 2).toFixed(1) + ' ' + y(+x[k] || 0).toFixed(1)).join(' ');
     const title = S('pair.chart.title_n', 'Last {n} settled hours', { n });
     return `<div class="chart">${head}<div class="chart__plot"><div class="chart__area"><span class="chart__y" aria-hidden="true"><span class="t-nums">${esc(sig2(mx))}</span><span class="t-nums">${esc(sig2(mn))}</span></span><svg class="chart__svg" data-chart viewBox="0 0 ${Wd} ${Hh}" preserveAspectRatio="none" role="img" aria-label="${esc(title + ' · ' + sig2(mn) + ' … ' + sig2(mx) + ' / h')}"><line class="zero" x1="0" x2="${Wd}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" vector-effect="non-scaling-stroke"/>${bars}<path class="lhl" d="${line('f_hl')}" vector-effect="non-scaling-stroke"/><path class="llt" d="${line('f_lt')}" vector-effect="non-scaling-stroke"/></svg></div>
-      <div class="chart__ax"><span class="t-small">${esc(dayOf(h[0].ts, h[n - 1].ts) + clock(h[0].ts))}</span><span class="t-small">${esc(clock(h[n - 1].ts))}</span></div></div></div>`;
+      <div class="chart__ax"><span class="t-small">${esc(dayOf(h[0].ts, h[n - 1].ts) + clock(h[0].ts).replace(' UTC', ''))}<span class="chart__tz">${esc('\u00a0UTC')}</span></span><span class="t-small">${esc(clock(h[n - 1].ts))}</span></div></div></div>`;
   }
   const bigv = (v) => (v ? big(+v) : '—');
   const takerv = (v) => (+v ? (+v).toFixed(3).replace(/0+$/, '').replace(/\.$/, '') : '0') + '%';

@@ -604,3 +604,46 @@ a:hover > .ar--back{transform:translateX(-4px)}
    (WCAG 1.4.10); 360 and up keep the fixed label, so paging never moves the buttons */
 @media (max-width:359px){.pager{max-width:100%;gap:8px}.pager > .t-small{min-width:0;flex:1 1 auto}}
 .sw{font-family:var(--sans);font-weight:400;font-size:var(--fs-small);line-height:1.45;letter-spacing:0}
+
+/* ---------- c9 (29.11): confirm window, ticket legs / gap line / chart axis on narrow screens, the /app rail ticket in one window ---------- */
+/* confirm window: a failed leg's reason is its own line under the leg (never under the venue name); a long venue line wraps under its tag */
+.legp > li > .legp__why{grid-column:2 / -1;min-width:0;overflow-wrap:anywhere}
+.dlg .legp > li > .row{flex-wrap:wrap;row-gap:8px;min-width:0}
+/* the two legs: on phones the coin size goes to its own line under «↗ LONG [mark] Lighter» (side by side they touched at 375) */
+@media (max-width:767px){.dlg .kv > dt.cf__leg{grid-column:1 / -1}.dlg .kv > dd.cf__sz{grid-column:1 / -1;margin-top:-8px}}
+.dlg .kv > dd.t-body{text-align:right}
+/* ticket legs: exchange name and its rate share one baseline (mono and sans centred apart by 3–4 px on /pair); tag and «you get» stay centred */
+.tk__leg{align-items:baseline}
+.tk__leg > .tag,.tk__leg > .tk__you,.tk__leg > .row > .vm{align-self:center}
+.tk__leg > .row > span:not(.vm){align-self:baseline}
+/* ≤ 359: «Gap at 00:54 UTC» and its $ / h keep one line; the label may wrap inside itself, the sum never */
+@media (max-width:359px){.tk__collect{flex-wrap:nowrap;column-gap:8px}.tk__collect > :first-child{min-width:0}.tk__collect > [data-tk="usd"]{flex:none;white-space:nowrap}}
+/* chart time axis: each label on one line; a narrow chart (320) says «UTC» once, on the right label */
+.chart__ax > span{white-space:nowrap}
+@container (max-width:299px){.chart__tz{display:none}.chart__plot{column-gap:8px}}
+/* the cabinet's Details carries copies of the max-leverage line, the fallback note and the Whale lock's how-to (core.js c9): hidden
+   everywhere but the ≥ 1440 rail, which hides the originals instead */
+.tk__morein > .tk__maxl,.tk__morein > .tk__manl,.tk__morein > .tk__note--more{display:none}
+/* ≥ 1440 the cabinet rail holds the whole ticket in a 900 px window (rail = 100vh − 120 = 780): an 8 px rhythm, 16 px wherever a
+   button meets text (gate rule 8), the secondary lines in Details, the Whale lock one block (its two venue buttons are in the detail
+   next to the board at this width) */
+@media (min-width:1440px){
+  body[data-page="app"] .rail .tk{gap:8px;padding:8px 24px}
+  body[data-page="app"] .rail .tk > .btn--primary,body[data-page="app"] .rail .tk > .tk__collect,body[data-page="app"] .rail .tk__more,body[data-page="app"] .rail .tk > .ai{margin-top:8px}
+  body[data-page="app"] .rail .tk__well{padding:8px 16px 16px;row-gap:24px}
+  body[data-page="app"] .rail .tk__leg{padding-block:8px 4px;row-gap:4px}
+  body[data-page="app"] .rail .tk__lev{gap:16px}
+  body[data-page="app"] .rail .tk__levh > .t-small,body[data-page="app"] .rail .tk > .tk__note{display:none}
+  body[data-page="app"] .rail .tk__morein > .tk__maxl,body[data-page="app"] .rail .tk__morein > .tk__manl{display:block}
+  body[data-page="app"] .rail .tk__morein > .tk__note--more{display:flex;margin-top:0}
+  body[data-page="app"] .rail .tk__gate{gap:8px;padding:8px 16px}
+  body[data-page="app"] .rail .tk__gate .tk__manual,body[data-page="app"] .rail .tk__gate .tk__gh p{display:none}
+}
+/* c9 board: 768–819 Live gaps' market column is 280 px and «XYZ100:NVDA» + the widest chip (PARA) + side tags need 234 of its 220:
+   Fees covered gives 20 px back (its head «FEES COVERED» is 106 px of ink, 108 left inside; 10 px from the gap figures, ≥ 8). All markets
+   768–799 needs 253 (name, hot dot, chip, tags) of 236: the two rate columns give 10 px each («−9.9999%» is 72 px of ink, 82 left) */
+@media (min-width:768px) and (max-width:819px){#alT colgroup > col.w-pb{width:116px}}
+@media (min-width:768px) and (max-width:799px){#pT colgroup > col.w-rate{width:98px}}
+/* 320–359: the name keeps its line (108 px of room for 109) and chip + side tags fit the second line inside the cell (4 px steps, as the
+   name line already has there) */
+@media (max-width:359px){:is(#alT,#pT) .mkt{gap:8px}:is(#alT,#pT) .nm__l2,:is(#alT,#pT) .nm__l2 .legs{column-gap:4px}}

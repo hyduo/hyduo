@@ -129,8 +129,11 @@
   }
   const px = (v) => (v == null || !isFinite(v) ? '—' : '$' + (v >= 1000 ? (+v).toLocaleString('en-US', { maximumFractionDigits: 2 }) : v >= 1 ? (+v).toFixed(v >= 100 ? 2 : 4).replace(/0+$/, '').replace(/\.$/, '') : (+v).toPrecision(4)));
   const takers = (p) => ((p.hl && +p.hl.taker) || 0.045) + ((p.lt && +p.lt.taker) || 0);
-  const kvRow = (dt, dd, cls = '') => `<dt class="t-body">${dt}</dt><dd class="t-num${cls ? ' ' + cls : ''}">${dd}</dd>`;
+  // c9: dt / dd of the confirm window; dtc / ddc add classes (a leg row puts its size on its own line under ≤ 767, a word is never mono)
+  const kvRow = (dt, dd, cls = '', dtc = '', ddc = 't-num') => `<dt class="t-body${dtc ? ' ' + dtc : ''}">${dt}</dt><dd class="${ddc}${cls ? ' ' + cls : ''}">${dd}</dd>`;
   const legHead = (v, side) => `<span class="row gap-12">${tag(side)}${venue(v, 1)}<span>${esc(VN[v])}</span></span>`;
+  // a preflight reason already sits next to its venue's mark: «Lighter: …» loses the repeated name
+  const noVenue = (t, v) => { const s0 = String(t || ''), s1 = v && VN[v] ? s0.replace(new RegExp('^' + VN[v] + ':\\s*'), '') : s0; return s1 === s0 ? s0 : s1.charAt(0).toUpperCase() + s1.slice(1); };
 
   // ---- safety net: never open a closed alert, never open against the side the live rates pay now ------------------------------------
   // long goes where funding is lower: the live pair from /api/state (ctx.live) decides; null = no gap or unknown
@@ -162,27 +165,30 @@
     const preset = { size_usd: +pre.size_usd || 1000, leverage: PX.tkLev(+pre.leverage || 2, p) };
     let pf, fm;
     try { [pf, fm] = await Promise.all([OCm.preflight(pair, preset), freeMargins(PXW.state().address, pair.hl.name)]); } catch (e) { return show(H(p, title), `${P(codeText(e), 'c-dn')}${manualLinks(p)}`); }
-    const pl = pf.plan || {}, s = p.long === 'hl' ? 'lt' : 'hl', sym = p.sym || '';
-    const reasons = (pf.reasons || []).map((r) => `<li>${r.venue ? venue(r.venue) : ''}<span class="t-small c-dn">${esc(r.text)}</span></li>`).join('');
-    const warns = (pf.warnings || []).map((w) => `<li>${w.venue ? venue(w.venue) : ''}<span class="t-small c-warn">${esc(w.text)}</span></li>`).join('');
+    const pl = pf.plan || {}, sym = p.sym || '';
+    const reasons = (pf.reasons || []).map((r) => `<li>${r.venue ? venue(r.venue) : ''}<span class="t-small c-dn">${esc(noVenue(r.text, r.venue))}</span></li>`).join('');
+    const warns = (pf.warnings || []).map((w) => `<li>${w.venue ? venue(w.venue) : ''}<span class="t-small c-warn">${esc(noVenue(w.text, w.venue))}</span></li>`).join('');
     const net = p.ended_at == null ? (p.net_now ?? p.last_net ?? p.net) : p.net;
     const fees = preset.size_usd * takers(p) / 100;
     const gap = pl.hl && pl.lt && pl.hl.mark > 0 && pl.lt.mark > 0 ? (pl.hl.mark / pl.lt.mark - 1) * 100 : null;
     const need = pl.needUsd || preset.size_usd / preset.leverage;
     const shortOf = ['hl', 'lt'].filter((v) => fm[v] != null && fm[v] < need);
-    const mrow = (v) => { const av = fm[v], short = av != null && av < need; return kvRow(`${venue(v, 1)}<span>${esc(S('app.trade.margin', 'Margin on {venue}', { venue: VN[v] }))}</span>`, esc(usd(need) + ' / ' + (av == null ? '—' : usd(av))), short ? 'c-dn' : ''); };
+    // c9: the margin a leg needs is said once («Margin per leg»); each exchange row is only what is free there (red when short)
+    const mrow = (v) => { const av = fm[v], short = av != null && av < need; return kvRow(`${venue(v, 1)}<span>${esc(S('app.trade.avail', 'Available on {venue}', { venue: VN[v] }))}</span>`, esc(av == null ? '—' : usd(av)), short ? 'c-dn' : ''); };
+    // the legs in the site's order (Hyperliquid, then Lighter), each with its side tag; the coin size of a leg under its venue on phones
+    const legRow = (v) => kvRow(legHead(v, v === p.long ? 'long' : 'short'), esc(pl.size ? pl.size + ' ' + sym : ''), '', 'cf__leg', 't-num cf__sz');
     const pb = p.ended_at == null ? (p.payback_h_now ?? p.payback_h) : p.payback_h;
-    show(H(p, title), `<div class="tk__well"><span class="t-small">${esc(S('app.oneclick.size', 'Size per leg'))}</span><span class="t-figxl">${money(preset.size_usd)}</span><span class="t-small">${esc(S('calc.position_note', '', { size: money(preset.size_usd) }))}</span></div>
+    show(H(p, title), `<div class="tk__well"><span class="t-small">${esc(S('app.oneclick.size', 'Size per leg'))}</span><span class="t-figxl">${money(preset.size_usd)}</span></div>
       <dl class="kv">
-        ${kvRow(legHead(p.long, 'long'), esc(pl.size ? pl.size + ' ' + sym : ''))}
-        ${kvRow(legHead(s, 'short'), esc(pl.size ? pl.size + ' ' + sym : ''))}
-        ${kvRow(esc(S('app.open.leverage', 'Leverage {lev}×', { lev: preset.leverage })), esc(usd(need)))}
+        ${legRow('hl')}${legRow('lt')}
+        ${kvRow(esc(S('calc.leverage', 'Leverage')), esc(preset.leverage + '×'))}
+        ${kvRow(esc(S('calc.margin', 'Margin per leg')), esc(usd(need)))}
         ${mrow('hl')}${mrow('lt')}
         ${kvRow(esc(S('app.trade.fees', 'Entry fees, both legs')), usd(fees))}
         ${gap != null ? kvRow(esc(S('app.trade.price_gap', 'Price gap')), (gap > 0 ? '+' : gap < 0 ? '−' : '') + Math.abs(gap).toFixed(2) + '%') : ''}
         ${net != null ? kvRow(esc(S('calc.per_h', 'The gap now')), esc(S('calc.per_h_val', '{usd_h} / h', { usd_h: usd((net / 100) * preset.size_usd) })), 'c-acc') : ''}
         ${pb != null ? kvRow(esc(S('calc.payback', 'Fees covered in')), (+pb).toFixed(1) + ' h') : ''}
-        ${pl.first ? kvRow(esc(S('app.oneclick.first', 'Opens first')), `${esc(vname(pl.first))}`) : ''}
+        ${pl.first ? kvRow(esc(S('app.oneclick.first', 'Opens first')), `${esc(vname(pl.first))}`, '', '', 't-body') : ''}
       </dl>
       ${shortOf.length ? `<div class="banner banner--dn"><span class="t-body">${esc(S('app.trade.margin_short', 'Not enough margin on {venue}: {need} needed, {avail} available.', { venue: VN[shortOf[0]], need: usd(need), avail: usd(fm[shortOf[0]]) }))} ${esc(S('app.errors.margin', '', { venue: VN[shortOf[0]] }).split('. ').slice(1).join('. '))}</span></div>` : ''}
       ${reasons ? `<ul class="rsn">${reasons}</ul>` : ''}${warns ? `<ul class="rsn">${warns}</ul>` : ''}
@@ -204,7 +210,7 @@
       ctx.onDone();
     });
   }
-  // one row per leg: «1 · ↗ Long · [mark] Lighter …… Filled $556.43»
+  // one row per leg: «1 · ↗ Long · [mark] Lighter …… Filled $556.43»; a failed leg's reason is its own line under the row (c9)
   function legLine(p, n, v, st, priceV) {
     const side = p.long === v ? 'long' : 'short';
     const t = { opening: S('app.trade.leg.opening', 'opening…'), waiting: S('app.trade.leg.waiting', 'waiting'), filled: S('app.trade.leg.filled', 'filled at {price}', { price: px(priceV) }),
@@ -213,7 +219,7 @@
     const WORD = { waiting: 'Waiting', opening: 'Opening', filled: 'Filled', failed: 'Failed', closing: 'Closing', closed: 'Closed', closed_back: 'Closed back' };
     const detail = st === 'failed' ? (priceV || '') : priceV != null && priceV !== '' && (st === 'filled' || st === 'closed' || st === 'closed_back') ? px(priceV) : '';
     const chip = `<span class="lst${KIND[st] ? ' lst--' + KIND[st] : ''}"${st === 'closed_back' ? ` data-tip="${esc(S('app2.leg.closed_back_help', ''))}"` : ''}>${st === 'opening' || st === 'closing' ? '<span class="spin" aria-hidden="true"></span>' : ''}<span>${esc(S('app2.leg.' + st, WORD[st] || st))}</span></span>`;
-    return `<li aria-label="${esc(S('app.trade.leg', '{n} · {side} on {venue}', { n, side: S('app.positions.side.' + side, side === 'long' ? 'Long' : 'Short'), venue: VN[v] }))} · ${esc(t)}"><span class="t-nums">${n}</span><span class="row gap-12">${tag(side)}${venue(v, 1)}<span class="t-body">${esc(VN[v])}</span></span><span class="stack gap-4" style="align-items:flex-end">${chip}${detail ? `<span class="t-small">${esc(detail)}</span>` : ''}</span></li>`;
+    return `<li aria-label="${esc(S('app.trade.leg', '{n} · {side} on {venue}', { n, side: S('app.positions.side.' + side, side === 'long' ? 'Long' : 'Short'), venue: VN[v] }))} · ${esc(t)}"><span class="t-nums">${n}</span><span class="row gap-12">${tag(side)}${venue(v, 1)}<span class="t-body">${esc(VN[v])}</span></span><span class="stack gap-4" style="align-items:flex-end">${chip}${detail && st !== 'failed' ? `<span class="t-small">${esc(detail)}</span>` : ''}</span>${detail && st === 'failed' ? `<span class="t-small legp__why">${esc(detail)}</span>` : ''}</li>`;
   }
   function progress(p, title, legs) {
     show(H(p, title), `<ul class="legp">${legs.map(([v, st, x], i) => legLine(p, i + 1, v, st, x)).join('')}</ul>`);
@@ -243,7 +249,7 @@
         <div class="banner banner--dn"><div class="stack gap-8"><span class="t-ui">${esc(S('app.errors.second_leg.title', 'Second leg failed. First leg closed.'))}</span>
         <span class="t-body">${esc(S('app.errors.second_leg.body', '', { side: side(v2), venue: vname(v2), reason, first_side: side(v1), first_venue: vname(v1), label: PX.labelText(p) }))}</span></div></div>`);
     }
-    if (r.stage === 'preflight' && r.reasons) return show(head, `<ul class="rsn">${r.reasons.map((x) => `<li>${x.venue ? venue(x.venue) : ''}<span class="t-small c-dn">${esc(x.text)}</span></li>`).join('')}</ul>`);
+    if (r.stage === 'preflight' && r.reasons) return show(head, `<ul class="rsn">${r.reasons.map((x) => `<li>${x.venue ? venue(x.venue) : ''}<span class="t-small c-dn">${esc(noVenue(x.text, x.venue))}</span></li>`).join('')}</ul>`);
     if (r.code === 'leg1-failed' || r.stage === 'leg1' || r.stage === 'leverage') {
       const v = r.venue || o.first, reason = OC.CODES[r.cause] || r.reason || r.code;
       return show(head, `<ul class="legp">${legLine(p, 1, v, 'failed', reason)}${legLine(p, 2, v === 'hl' ? 'lt' : 'hl', 'waiting')}</ul>

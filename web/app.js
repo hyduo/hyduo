@@ -543,8 +543,9 @@
     const stS = p && p.stab && p.stab.hours ? S('steady.full', 'Same side: {held} of the last {hours} h', { held: Math.min(+p.stab.held || 0, +p.stab.hours || 0), hours: Math.min(24, +p.stab.hours || 0) }) : '';
     const pbS = hasGap(net) && pb != null ? S('app.alerts.col.payback', 'Fees covered') + ' ' + hrs(pb) + (overLimit(a) ? ', ' + S('app.alerts.above_limit', 'above your limit') : '') : '';
     const nm = [S('a11y.alert_row', '{label}: {usd_h} / h on {size} a leg. Show details', { label: PX.labelText(a), usd_h: usd(usdh), size: sizeTxt() }), a.delay_s ? dlyTxt(a) : '', pbS, stS].filter(Boolean).map((x) => x.replace(/\.$/, '')).join('. ') + '.';
+    // c9: an open row's deployer chip leads its second line (side tags) — beside a long name («XYZ100:NVDA») it pushed a third line on phones
     const cell = {
-      m: `<td data-col="m"><span class="mkt">${coin(a)}<span class="nm"><span class="row gap-8"><span class="t-name${isOpen ? '' : ' c-2'}">${lbw(a)}</span>${PX.bk(a, ST && ST.pairs)}</span><span class="row gap-8 nm__l2">${isOpen ? legs(a.long) : `<span class="t-small">${esc(S('app.alerts.ended', 'Ended · {reason}', { reason: PX.reasonTxt(a.end_reason) }))}</span>`}${isOpen ? dly(a) : ''}</span></span></span></td>`,
+      m: `<td data-col="m"><span class="mkt">${coin(a)}<span class="nm"><span class="row gap-8"><span class="t-name${isOpen ? '' : ' c-2'}">${lbw(a)}</span>${isOpen ? '' : PX.bk(a, ST && ST.pairs)}</span><span class="row gap-8 nm__l2">${isOpen ? PX.bk(a, ST && ST.pairs) + legs(a.long) : `<span class="t-small">${esc(S('app.alerts.ended', 'Ended · {reason}', { reason: PX.reasonTxt(a.end_reason) }))}</span>`}${isOpen ? dly(a) : ''}</span></span></span></td>`,
       g: `<td data-col="g" class="r">${gfig(esc(S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(usdh) })), usdCls(a, usdh), pct(net))}</td>`,
       p: `<td data-col="p" class="r">${overLimit(a) ? `<span class="t-num c-warn" data-tip="${esc(S('app.alerts.above_limit', 'above your limit'))}">${hasGap(net) ? hrs(pb) : '—'}</span><span class="sr">${esc(S('app.alerts.above_limit', 'above your limit'))}</span>` : `<span class="t-num${isOpen ? '' : ' c-2'}">${hasGap(net) ? hrs(pb) : '—'}</span>`}</td>`,
       s: `<td data-col="s">${steady(p && p.stab) ? `<span class="stcell" data-tip="${esc(S('steady.full', 'Same side: {held} of the last {hours} h', { held: p.stab.held, hours: p.stab.hours }))}">${stBar(p.stab)}<span class="t-nums stw" aria-hidden="true">${esc(steadyTxt(p.stab))}</span></span>` : '<span class="stcell"><span class="t-nums">—</span></span>'}</td>`,
@@ -816,6 +817,9 @@
   const autoKey = () => 'px.auto.' + (WS.address || '');
   const ss = { get(k) { try { return sessionStorage.getItem(k); } catch { return null; } }, set(k, v) { try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch { /* private */ } } };
   const autoAllowed = () => gate() === 'open' || tier() === 'whale';
+  // the rules a preset gives auto-close, as this viewer may use them: with the gate on and a tier under Whale both are off (the presets
+  // editor draws them locked and saves stop_on_flip off — savePreset's stopLocked), whatever a Whale-era preset still has stored
+  const autoRules = (pr) => (autoAllowed() ? { stop: !!pr && pr.stop_on_flip !== false, hold_h: +(pr && pr.hold_h) || 0 } : { stop: false, hold_h: 0 });
   function autoLog(t, kind) { AUTO.log.unshift({ at: Date.now() / 1000, t, kind }); AUTO.log = AUTO.log.slice(0, 6); fillAuto(); }
   function autoSet(on) {
     AUTO.on = !!on && signedIn() && autoAllowed(); ss.set(autoKey(), AUTO.on ? '1' : null);
@@ -829,13 +833,13 @@
     const el = $('#auto'); if (!el) return;
     if (!signedIn()) { el.hidden = true; return; }
     el.hidden = false;
-    const m = main() || {}, hh = +m.hold_h || 0;
-    const rules = [m.stop_on_flip !== false ? S('app.positions.auto.stop', 'Closes both legs when the gap hits 0 or below') : null, hh ? S('app.positions.auto.time', 'Closes both legs after {h} h', { h: +hh.toFixed(2) }) : null].filter(Boolean);
+    const ar = autoRules(main() || {}), hh = ar.hold_h;
+    const rules = [ar.stop ? S('app.positions.auto.stop', 'Closes both legs when the gap hits 0 or below') : null, hh ? S('app.positions.auto.time', 'Closes both legs after {h} h', { h: +hh.toFixed(2) }) : null].filter(Boolean);
     const log = AUTO.log.map((x) => `<li><span class="t-nums">${esc(PX.clock(x.at).replace(' UTC', ''))}</span><span class="t-small${x.kind === 'neg' ? ' c-dn' : ''}">${esc(x.t)}</span></li>`).join('');
     el.innerHTML = `<div class="auto__h"><div class="stack gap-8"><h2 class="t-h3 nw">${esc(S('app.positions.auto.toggle', 'Auto-close in this tab'))}</h2>${hb('whale')}</div>
         <button class="switch" type="button" data-btn="switch" role="switch" aria-checked="${AUTO.on}" data-auto ${autoAllowed() ? '' : 'disabled'} aria-label="${esc(S('app.positions.auto.toggle', 'Auto-close in this tab'))}"><span><i></i></span></button></div>
       <p class="t-body">${esc(AUTO.on ? S('app.positions.auto.on', 'Auto-close: on') : S('app.positions.auto.off', 'Auto-close: off'))}${rules.length ? ' · ' + esc(rules.join(' · ')) : ''}</p>
-      ${dueTxt() ? `<p class="t-small">${esc(dueTxt())}</p>` : ''}
+      ${autoAllowed() && dueTxt() ? `<p class="t-small">${esc(dueTxt())}</p>` : ''}
       <p class="t-small">${esc(AUTO.note || S('app.positions.auto.tab', ''))}</p>
       <ul class="auto__log" aria-live="polite">${log || `<li><span class="t-small">${esc(S('app.positions.auto.log_empty', ''))}</span></li>`}</ul>`;
     $('[data-auto]', el).addEventListener('click', () => (AUTO.on ? autoSet(false) : autoWarn()));
@@ -845,7 +849,7 @@
     let ready = false; try { const k = await PXT.keys(WS.address); ready = !!(k && k.ready); } catch { ready = false; }
     if (!ready) { AUTO.note = W.dev ? S('app.errors.dev_wallet', '') : S('app.positions.auto.keys', ''); fillAuto(); return; }
     AUTO.note = '';
-    const m = main() || {}, rules = [m.stop_on_flip !== false ? S('app.positions.auto.stop', '') : null, +m.hold_h ? S('app.positions.auto.time', 'Closes both legs after {h} h', { h: +(+m.hold_h).toFixed(2) }) : null].filter(Boolean);
+    const ar = autoRules(main() || {}), rules = [ar.stop ? S('app.positions.auto.stop', '') : null, ar.hold_h ? S('app.positions.auto.time', 'Closes both legs after {h} h', { h: +ar.hold_h.toFixed(2) }) : null].filter(Boolean);
     PXT.show(`<h2 class="t-h3">${esc(S('app.positions.auto.confirm_title', 'Turn on auto-close'))}</h2>`,
       `<p class="t-body">${esc(S('app.positions.auto.warn', ''))}</p>
       ${rules.length ? `<ul class="rsn">${rules.map((r) => `<li><span class="lidot">${dot('acc')}</span><span class="t-body">${esc(r)}</span></li>`).join('')}</ul>` : ''}
@@ -909,13 +913,15 @@
       if (autoGuard(st, pair) != null) { AUTO.flips[pos.key] = 0; continue; }
       const L = pos.hl.side === 'long' ? 'hl' : 'lt', Sx = L === 'hl' ? 'lt' : 'hl';
       const a = (AL || []).filter((x) => x.key === pos.key).sort((x, y) => y.fired_at - x.fired_at)[0];
-      const pr = (a && PRESETS && PRESETS.find((x) => x.id === a.preset_id)) || main() || {};
+      const pr = (a && PRESETS && PRESETS.find((x) => x.id === a.preset_id)) || main() || {}, ar = autoRules(pr);
       const dir = num(pair[Sx].f) - num(pair[L].f);
       let why = null;
-      if (pr.stop_on_flip !== false && isFinite(dir) && dir <= 0) { AUTO.flips[pos.key] = (AUTO.flips[pos.key] || 0) + 1; if (AUTO.flips[pos.key] >= 2) why = S('app.positions.auto.why.flip', 'gap turned {net}% / h', { net: pct(dir).replace('%', '') }); }
+      if (ar.stop && isFinite(dir) && dir <= 0) { AUTO.flips[pos.key] = (AUTO.flips[pos.key] || 0) + 1; if (AUTO.flips[pos.key] >= 2) why = S('app.positions.auto.why.flip', 'gap turned {net}% / h', { net: pct(dir).replace('%', '') }); }
       else AUTO.flips[pos.key] = 0;
-      const due = holdDue(pos, pr); let isTime = false; if (!why && due && now >= due) { why = S('app.positions.auto.why.time', 'hold time is up'); isTime = true; }
+      const due = autoAllowed() ? holdDue(pos, pr) : null; let isTime = false; if (!why && due && now >= due) { why = S('app.positions.auto.why.time', 'hold time is up'); isTime = true; }
       if (!why) continue;
+      // the tier can change during this tick (the awaits above): a viewer no longer allowed never reaches a close
+      if (!signedIn() || !autoAllowed()) { autoSet(false); return; }
       AUTO.busy[pos.key] = true;
       const name = PX.labelText(pair);
       autoLog(S('app.positions.auto.closing', 'Auto-close: closing both legs on {label}…', { label: name }) + ' · ' + why);
@@ -1006,6 +1012,8 @@
     const liqFmt = (x) => { x = +x; if (!isFinite(x)) return '—'; if (Math.abs(x) >= 1000) return x.toLocaleString('en-US', { maximumFractionDigits: 2 });
       let t = x.toPrecision(5); if (/e/i.test(t)) t = String(x); return t.includes('.') ? t.replace(/0+$/, '').replace(/\.$/, '') : t; };
     const legLine = (v) => { const g = p[v], d = g.liq_dist_pct; const dc = d != null && isFinite(+d) ? (Math.abs(+d) < 5 ? ' c-dn' : Math.abs(+d) < 10 ? ' c-warn' : '') : ''; return `<div class="legline"><div class="row">${tag(g.side)}${PX.vname(v)}</div><span class="t-small${dc}">${g.liq ? esc(S('app.positions.liq_line', 'Liquidation price {price} · {pct}% away', { price: '$' + liqFmt(g.liq), pct: d != null ? Math.abs(+d).toFixed(1) : '—' })) : '—'}</span></div>`; };
+    // the server sends the market's last 24 settled hours (engine/positions.py: a 24 h window, not «since open»): the summary sums that
+    // window, capped at 24, and says so — «Last {n} h», never «All 24 h» over a pair held longer (the label = what is summed)
     const hrsAll = (p.hours_est || []).slice(-24).reverse(), hrsEst = hrsAll.slice(0, 6), hrsTot = hrsAll.reduce((t, h) => t + (+h.usd || 0), 0);
     const tr = document.createElement('tr'); tr.className = 'xrow';
     tr.innerHTML = `<td colspan="${r.children.length}"><div class="pexp">
@@ -1015,7 +1023,7 @@
         <dt class="t-body">${esc(S('app.positions.result.fees', 'Fees'))}</dt><dd class="t-num">${sign(-res.fees)}</dd>
         <dt class="t-body">${esc(S('app.positions.result.drift', 'Price drift'))}</dt><dd class="t-num">${sign(res.drift)}</dd></dl>${legLine(L)}${legLine(Sx)}</div>
       <div class="stack gap-16"><h3 class="t-h3">${esc(S('app.positions.hours.title', 'Paid hours'))}</h3><p class="t-small">${esc(S('app.positions.hours.est', ''))}</p>
-        <dl class="kv">${hrsEst.length ? hrsEst.map((h) => `<dt class="t-body">${esc(S('app.positions.hours.row', '{time} UTC', { time: PX.clock(h.ts).replace(' UTC', '') }))}</dt><dd class="t-num${h.usd < 0 ? ' c-dn' : ''}">${sign(+h.usd)}</dd>`).join('') + (hrsAll.length > hrsEst.length ? `<dt class="t-body pexp__tot">${esc(S('app.positions.hours.total', 'All {n} h', { n: hrsAll.length }))}</dt><dd class="t-num pexp__tot${hrsTot < 0 ? ' c-dn' : ''}">${sign(hrsTot)}</dd>` : '') : `<dt class="t-small">${esc(S('app.empty.history', ''))}</dt><dd></dd>`}</dl></div>
+        <dl class="kv">${hrsEst.length ? hrsEst.map((h) => `<dt class="t-body">${esc(S('app.positions.hours.row', '{time} UTC', { time: PX.clock(h.ts).replace(' UTC', '') }))}</dt><dd class="t-num${h.usd < 0 ? ' c-dn' : ''}">${sign(+h.usd)}</dd>`).join('') + (hrsAll.length > hrsEst.length ? `<dt class="t-body pexp__tot">${esc(S('app.positions.hours.last', 'Last {n} h', { n: hrsAll.length }))}</dt><dd class="t-num pexp__tot${hrsTot < 0 ? ' c-dn' : ''}">${sign(hrsTot)}</dd>` : '') : `<dt class="t-small">${esc(S('app.empty.history', ''))}</dt><dd></dd>`}</dl></div>
         ${r.querySelector('[data-close]') ? '' : `<div class="pexp__act"><button class="btn btn--secondary btn--block" type="button" data-btn="secondary" data-xclose="${r.dataset.idx}">${esc(S('app.positions.close_both', 'Close both legs'))}</button></div>`}</div></td>`;
     r.after(tr); r.classList.add('open'); r.setAttribute('aria-expanded', 'true');
     const xb = $('[data-xclose]', tr); if (xb) xb.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); closeBoth(POS[+xb.dataset.xclose]); });
@@ -1150,8 +1158,11 @@
     // a preset needs a name: the field says so (no silent «My preset»)
     const nmI = $('#pr-name'); if (!(ED.name || '').trim()) { if (nmI) { nmI.closest('.field').classList.add('field--err'); nmI.setAttribute('aria-invalid', 'true'); nmI.focus(); } prMsg(S('app.presets.invalid.name', 'Name: required.'), true); return; }
     if (nmI) { nmI.closest('.field').classList.remove('field--err'); nmI.removeAttribute('aria-invalid'); }
+    // the auto-close switch locked by tier (gate on, not Whale) is drawn off: the save sends off too (never a hidden true, nor a Whale-era
+    // stored true kept by a downgraded user editing other fields)
+    const stopLocked = gate() !== 'open' && tier() !== 'whale';
     const body = { name: (ED.name || '').trim() || S('app.presets.default_name', 'My preset'), size_usd: +ED.size_usd, leverage: +ED.leverage, threshold: { kind: ED.threshold.kind, value: +ED.threshold.value },
-      max_payback_h: +ED.max_payback_h, stop_on_flip: !!ED.stop_on_flip, hold_h: +ED.hold_h || 0, classes: ED.classes || [], coins: ED.coins || [] };
+      max_payback_h: +ED.max_payback_h, stop_on_flip: stopLocked ? false : !!ED.stop_on_flip, hold_h: +ED.hold_h || 0, classes: ED.classes || [], coins: ED.coins || [] };
     try {
       const r = ED.id ? await W.call('/api/me/presets/' + encodeURIComponent(ED.id), { method: 'PUT', body }) : await W.call('/api/me/presets', { method: 'POST', body });
       await reloadPresets((r && r.id) || ED.id);
@@ -1387,8 +1398,9 @@
     const ps = base.filter((p) => pairsCls === 'all' || p.cls === pairsCls).sort((a, b) => b.net - a.net);
     const shown = page('p', ps, P_PAGE);
     const hot = esc(S('pairs.hot', 'Above the alert level'));
-    const row = (p) => { const gap = hasGap(p.net), lev = PX.levMax(p), v = perH(p.net);
-      const cell = { m: `<td data-col="m"><span class="mkt">${coin(p)}<span class="nm"><span class="row gap-8"><span class="t-name">${lbw(p)}</span>${PX.bk(p, ST.pairs)}${p.hot && p.liquid ? `<span class="lidot" data-tip="${hot}">${dot('acc')}</span>` : ''}</span>${gap ? `<span class="row gap-8 nm__l2">${legs(p.long)}</span>` : ''}</span></span></td>`,
+    // c9: the deployer chip leads the second line (with the side tags), as on Live gaps — beside a long name it pushed a third line on phones
+    const row = (p) => { const gap = hasGap(p.net), lev = PX.levMax(p), v = perH(p.net), bk = PX.bk(p, ST.pairs);
+      const cell = { m: `<td data-col="m"><span class="mkt">${coin(p)}<span class="nm"><span class="row gap-8"><span class="t-name">${lbw(p)}</span>${p.hot && p.liquid ? `<span class="lidot" data-tip="${hot}">${dot('acc')}</span>` : ''}</span>${gap || bk ? `<span class="row gap-8 nm__l2">${bk}${gap ? legs(p.long) : ''}</span>` : ''}</span></span></td>`,
         x: `<td data-col="x" class="r"><span class="t-num">${lev ? lev + '×' : '—'}</span></td>`, h: `<td data-col="h" class="r"><span class="t-num">${pct(p.hl.f)}</span></td>`, l: `<td data-col="l" class="r"><span class="t-num">${pct(p.lt.f)}</span></td>`,
         g: `<td data-col="g" class="r">${gfig(gap ? esc(S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(v) })) : '—', gap ? PX.gc(v) : 'c-3', pct(p.net))}</td>`,
         p: `<td data-col="p" class="r"><span class="t-num">${gap ? hrs(p.payback_h) : '—'}</span></td>` };
