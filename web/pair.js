@@ -36,11 +36,15 @@
     put($('#chart'), PX.chartHtml(D.hours || []));
     put($('#stats'), `<h2 class="t-h3">${esc(S('pair.stats.title', 'On each exchange'))}</h2>${PX.statsHtml(p)}`);
     // why this market sends no alert although it may show a gap — said where the alerts are (thin books, or a gap under the alert line)
-    const why = !p.liquid ? S('pair.rates.thin', '') : hasGap(p) && !p.hot ? S('pair.rates.small', '') : '', pw = $('#palWhy');
+    // shown only while no alert is open on this market (an empty list or only ended ones): over an open alert it would contradict the list
+    const openA = (D.alerts || []).some((a) => a.ended_at == null);
+    const why = openA ? '' : !p.liquid ? S('pair.rates.thin', '') : hasGap(p) && !p.hot ? S('pair.rates.small', '') : '', pw = $('#palWhy');
     if (pw) { const ok = why && !/^pair\.rates\./.test(why); if (pw.textContent !== (ok ? why : '')) pw.textContent = ok ? why : ''; pw.hidden = !ok; }
     pal();
     const host = $('#tkHost'), sig = JSON.stringify([p.net, p.hl.f, p.lt.f, PX.ticketPreset()]);
     if (host.dataset.sig !== sig) { host.dataset.sig = sig; PX.ticket(host, STALE ? { ...p, net: null } : p, { onOpen: () => { location.href = '/app?pair=' + encodeURIComponent(p.key); }, onChange: () => { host.dataset.sig = ''; } }); }
+    // the sheet (≤ 1023) never redraws under the visitor: its ticket's live numbers follow in place (HOTFIX-5; core.js ticketLive)
+    const dl = $('#dlg'), ts = dl && dl.open ? $('#tkSheet', dl) : null; if (ts && PX.ticketLive) PX.ticketLive(ts, STALE ? { ...p, net: null } : p, { onOpen: () => { location.href = '/app?pair=' + encodeURIComponent(p.key); } });
     tradebar(p);
   }
   function drawCoin(sym) { const c = $('#phdCoin'); if (!c || c.dataset.sym === sym) return; c.outerHTML = coin({ sym }, 'hero').replace('class="coin', `id="phdCoin" data-sym="${esc(sym)}" class="coin`); }
@@ -66,7 +70,7 @@
   const hasGap = (p) => p && p.net > 0 && (p.net / 100) * REF >= 0.005;
   function head(p) {
     const name = PX.labelText(p);
-    const h1 = $('#phd h1'); if (h1 && h1.textContent.trim() !== name) h1.textContent = name;
+    const h1 = $('#phd h1'); if (h1 && h1.textContent.trim() !== name) h1.innerHTML = esc(name).replace(/:/g, ':<wbr>');
     const sub = $('#phd p'); const st = S('pair.sub', '{label} on Hyperliquid and Lighter', { label: name }); if (sub && sub.textContent !== st) sub.textContent = st;
     drawCoin(p.sym);
     // the class and (on a HIP-3 book) the deployer with its tip; max leverage lives in the stats table and the ticket
@@ -96,21 +100,21 @@
     const shut = p.cls === 'stock' ? d === 6 || d === 0 || (d === 5 && m >= 960) || (d === 1 && m < 570) : d === 6 || (d === 5 && m >= 1020) || (d === 0 && m < 1080);
     return shut ? t : '';
   }
-  // funding now, per hour: each exchange's rate with the side it takes (long first), the gap in % / h and how long it held the same side;
+  // funding now, per hour: each exchange's rate with the side it takes (Hyperliquid, then Lighter — the page's one order), the gap in % / h and how long it held the same side;
   // the next funding in the head line. Money ($ / h, fees covered) lives in the ticket right beside it (rail >= 1024, next block below),
   // so no fact is printed twice on one screen.
   function rates(p) {
-    const gap = hasGap(p), v = (p.net / 100) * REF, first = gap ? p.long : 'hl', second = PX.other(first);
+    const gap = hasGap(p), v = (p.net / 100) * REF, first = 'hl', second = 'lt';
     // sub = null: no third line (an empty line under every value made the cells a line taller than their words)
     const metric = (lb, val, sub, cls = '') => `<div class="metric"><span class="t-small">${lb}</span><span class="t-numl ${cls}">${val}</span>${sub === null ? '' : `<span class="t-small">${sub || '\u00a0'}</span>`}</div>`;
     // why this market sends no alert although it shows a gap: thin books (under $100k open interest or volume) or a gap under the alert line
-    const vm = (vv) => metric(`${venue(vv, 1)}<span>${esc(S('app.alerts.detail.' + vv, vv === 'hl' ? 'Hyperliquid 1h' : 'Lighter 1h'))}</span>`, esc(pct(p[vv].f)), gap ? tag(p.long === vv ? 'long' : 'short') : null);   // no gap: no side, so no (empty) side line
+    const vm = (vv) => metric(`${venue(vv, 1)}<span>${esc(S('app.alerts.detail.' + vv, vv === 'hl' ? 'Hyperliquid 1h' : 'Lighter 1h'))}</span>`, `<span class="nw">${esc(pct(p[vv].f))}</span>`, gap ? tag(p.long === vv ? 'long' : 'short') : null);   // no gap: no side, so no (empty) side line
     // a stale read / paused exchange is said once, in the head's status line (a banner here as well grew this panel when it landed)
     put($('#rates'), `<div class="rates__h"><h2 class="t-h3">${esc(S('pair.rates.title', 'Funding now, per hour'))}</h2><span class="rates__nx"><span class="t-small">${esc(S('pair.stats.next', 'Next funding'))}</span><span class="t-num cd">--:--</span></span></div>
       ${gap ? '' : `<p class="t-body c-2">${esc(S('pair.rates.none', 'No gap right now: both exchanges pay about the same.'))}</p>`}
 
       <div class="mgrid"><div class="mpair" data-cols>${vm(first)}${vm(second)}</div><div class="mpair" data-cols>
-        ${metric(esc(S('pair.rates.net', 'Gap per hour')), gap ? esc(pct(p.net)) : '—', null, gap && p.hot ? PX.gc(v) : gap ? 'c-1' : 'c-3')}
+        ${metric(esc(S('pair.rates.net', 'Gap per hour')), gap ? `<span class="nw">${esc(pct(p.net))}</span>` : '—', null, gap && p.hot ? PX.gc(v) : gap ? 'c-1' : 'c-3')}
         ${metric(esc(S('app.alerts.col.steady', 'Same side')), esc(PX.steadyTxt(p.stab)), null)}</div>
       </div>`);
     const t = PX.mmss(PX.toFunding() % 3600); $$('#rates .cd').forEach((e) => { if (e.textContent !== t) e.textContent = t; });
@@ -120,7 +124,7 @@
   function tradebar(p) {
     const tb = $('#tradebar'); if (!tb) return;
     const gap = hasGap(p), v = (p.net / 100) * REF;
-    put(tb, `<div class="tbar__in" data-ctx="row"><div class="tbar__r">${coin(p)}<div class="tbar__t"><span class="t-name">${PX.label(p)}</span><span class="t-num ${gap && !STALE ? (p.hot ? PX.gc(v) : 'c-1') : 'c-3'}">${gap && !STALE ? esc(S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(v) })) : '—'}</span></div><a class="btn btn--primary" data-btn="primary" href="#tkHost" data-tbgo>${esc(S('app2.steps.cta', 'Open both legs'))}</a></div></div>`);
+    put(tb, `<div class="tbar__in" data-ctx="row"><div class="tbar__r">${coin(p)}<div class="tbar__t"><span class="t-name">${PX.label(p)}</span><span class="t-num ${gap && !STALE ? (p.hot ? PX.gc(v) : 'c-1') : 'c-3'}">${gap && !STALE ? esc(innerWidth < 400 ? usd(v) + '/h' : S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(v) })) : '—'}</span></div><a class="btn btn--primary" data-btn="primary" href="#tkHost" data-tbgo>${esc(S('app2.steps.cta', 'Open both legs'))}</a></div></div>`);
     tb.hidden = false; document.body.classList.add('has-tb');
     const g = $('[data-tbgo]', tb); if (g && !g.dataset.b) { g.dataset.b = 1; g.addEventListener('click', (e) => { e.preventDefault(); sheet(); }); }
     const ro = tradebar.ro || (tradebar.ro = new ResizeObserver(() => document.body.style.setProperty('--tbh', tb.offsetHeight + 'px'))); ro.observe(tb);

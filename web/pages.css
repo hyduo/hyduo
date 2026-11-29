@@ -14,7 +14,7 @@
 .phd__row{display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:24px;background:rgba(6,6,7,.72);box-shadow:inset 0 0 0 1px var(--line-2)}
 @media (max-width:767px){.phd__row{padding:16px}}
 .phd__t{display:flex;flex-direction:column;gap:16px;flex:1;min-width:0}
-.phd__t h1{font-family:var(--serif);font-weight:400;font-size:var(--fs-h1);line-height:1.05;letter-spacing:-.015em;text-wrap:balance;overflow-wrap:anywhere}
+.phd__t h1{font-family:var(--serif);font-weight:400;font-size:var(--fs-h1);line-height:1.05;letter-spacing:-.015em;text-wrap:balance;overflow-wrap:break-word}
 .phd__t p{font-family:var(--sans);font-weight:400;font-size:var(--fs-lead);line-height:1.5;color:var(--t-2);text-wrap:balance}
 .phd__tags{display:flex;flex-wrap:wrap;gap:12px;flex-basis:100%}
 .rates__legs{display:flex;flex-wrap:wrap;align-items:center;column-gap:12px;row-gap:8px}
@@ -33,6 +33,7 @@
 #rates .mpair:first-child .metric > .t-small:last-child{min-height:24px;display:flex;align-items:center}
 /* /pair trade bar = one row (coin · name and $ / h · Open both legs): the row takes the bar's width and never pushes past it */
 body[data-page="pair"] .tbar__r{flex:1;min-width:0}
+body[data-page="pair"] .tbar__t > .t-num{white-space:nowrap}
 /* /pair: the page head already names the market, so the ticket starts with the size (rail and sheet) */
 body[data-page="pair"] .tk > .tk__mk{display:none}
 /* ≤ 1023: one column, and the ticket comes right after the funding metrics (not after everything else) */
@@ -107,6 +108,10 @@ body[data-page="pair"] .tk > .tk__mk{display:none}
 .nf{min-height:100svh;background:var(--ink-0) url(/img/painting.webp) 55% 50% / cover no-repeat}
 /* phones and tablets: the 1200 px file on 1x screens, the full 2330 px painting on 2x / 3x (the 1200 file was upscaled 2.5–3×) */
 @media (max-width:1023px){.nf{background-image:image-set(url(/img/painting-1200.webp) 1x,url(/img/painting.webp) 2x)}}
+/* phones (r5): the portrait crop showed dark sea under a heavy fade = ~550 px of near-black; the clouds instead, and a lighter fade that
+   still darkens to ink under the words */
+@media (max-width:767px){.nf{background-position:30% 25%}
+  .nf .fade{background:linear-gradient(180deg,rgba(6,6,7,.3) 0%,rgba(6,6,7,.18) 35%,rgba(6,6,7,.62) 66%,var(--ink-0) 100%)}}
 @media (prefers-reduced-motion:reduce){.lyr > i,.stage.is-ready .sweep{animation:none!important}.lyr{transform:none!important}}
 .ttbl .tcell{padding-left:8px}
 @media (max-width:1023px){html:has(body.has-tb){scroll-padding-bottom:calc(160px + env(safe-area-inset-bottom))}}
@@ -203,3 +208,12 @@ body[data-page="pair"] .tk > .tk__mk{display:none}
 
 /* /pair 1024–1279 (r4): the ticket rail was 4 columns (293 px) — figures broke mid-digit, «over 48 h» wrapped; 5 columns there */
 @media (min-width:1024px) and (max-width:1279px){#pmain,body[data-page="pair"] .phd{--cd:1/8 !important}#tkHost{--cd:8/13 !important}}
+
+/* r5 polish: /pair plate → first panel 32 (was 64 + the stage bottom = 128); stats row names on the panel's text edge;
+   /faq «Open app» keeps its own width on tablets; /token Montra link underlined in one piece (coin spaced by margin, not gap) */
+@media (min-width:1024px){body[data-page="pair"] .pg{padding-top:32px}}   /* ≤ 1023 keeps 64: the in-flow ticket grows with the data, the chart under it must start below the first screen */
+@media (min-width:768px){.tbl.statst th:first-child,.tbl.statst td:first-child{padding-left:0}}
+@media (min-width:768px) and (max-width:1023px){.pg__rail:has(.faq__nav) .btn--block{width:auto;align-self:flex-start}}
+#tkCta > .tkbuy{gap:0}
+#tkCta > .tkbuy > .coin{margin-right:12px}
+#tkCta > .tkbuy > span[data-s]::after{content:"\00a0\2197"}   /* the arrow inside the words' box: one underline */

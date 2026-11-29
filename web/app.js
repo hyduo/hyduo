@@ -568,6 +568,7 @@
     const drawDet = () => put($('#detail'), detailHtml(a, cached ? cached.pair || cached.last || p : p, cached ? cached.hours || [] : null));
     if ((wide() || quiet) && !($('#dlg') && $('#dlg').open)) drawDet();
     if (wide() || quiet) ticketFor(a, p); // phone / tablet tap: the sheet carries the ticket, the page's own one is not redrawn under it
+    if (!wide() && quiet) sheetLive(a, p);
     tradebar(a, p);
     if (!wide() && !quiet) { openSheet(a, p, cached ? cached.hours || [] : null); const dd = $('#dlg'); if (dd) dd.addEventListener('close', drawDet, { once: true }); }
     if (detKey !== a.key || !cached) {
@@ -584,9 +585,12 @@
     const d = $('#dlg');
     if (fromSel) d.addEventListener('close', () => setTimeout(() => { const r = document.querySelector(fromSel); if (r) r.focus(); }, 0), { once: true }); d.setAttribute('aria-label', PX.labelText(a)); const band = $('.dband', d); if (band) band.remove();
     if (!hours) pairData(a.key).then((x) => { if (!x || !d.open) return; if (PCACHE[a.key]) PCACHE[a.key].d = x; const ch = $('.chart', d); if (ch) ch.outerHTML = PX.chartHtml(x.hours || []); });
-    PX.ticket($('#tkSheet'), { ...p, ...a, hl: { ...(p.hl || {}), f: a.last_f_hl ?? a.f_hl }, lt: { ...(p.lt || {}), f: a.last_f_lt ?? a.f_lt }, net: a.id != null ? alertNet(a) : p.net, payback_h: a.payback_h_now ?? a.payback_h },
-      { preset: main(), tier: tier(), closed: a.ended_at != null, onOpen: (c) => { d.close(); openBoth(a, c); } });
+    PX.ticket($('#tkSheet'), sheetQ(a, p), sheetO(a, d));
   }
+  const sheetQ = (a, p) => ({ ...p, ...a, hl: { ...(p.hl || {}), f: a.last_f_hl ?? a.f_hl }, lt: { ...(p.lt || {}), f: a.last_f_lt ?? a.f_lt }, net: a.id != null ? alertNet(a) : p.net, payback_h: a.payback_h_now ?? a.payback_h });
+  const sheetO = (a, d) => ({ preset: main(), tier: tier(), closed: a.ended_at != null, onOpen: (c) => { d.close(); openBoth(a, c); } });
+  // a poll while the sheet is open: its ticket's live numbers follow in place (same market only); the sheet is never redrawn under the visitor
+  function sheetLive(a, p) { const d = $('#dlg'), h = d && d.open ? $('#tkSheet', d) : null; if (h && p) PX.ticketLive(h, sheetQ(a, p), sheetO(a, d)); }
   function ticketFor(a, p) {
     const host = $('#tkHost'); if (!host) return;
     const q = { ...p, ...a, hl: { ...(p.hl || {}), f: a.ended_at == null ? (a.last_f_hl ?? a.f_hl) : a.f_hl }, lt: { ...(p.lt || {}), f: a.ended_at == null ? (a.last_f_lt ?? a.f_lt) : a.f_lt }, net: alertNet(a), payback_h: a.ended_at == null ? (a.payback_h_now ?? a.payback_h) : a.payback_h };
@@ -1355,6 +1359,7 @@
     // phone / tablet: the trade bar carries the selected market; a row or the bar opens the detail + ticket sheet
     const sheet = () => { const cc = PCACHE[p.key] && PCACHE[p.key].d; openSheet({ ...a, ended_at: null }, cc ? cc.pair || p : p, cc ? cc.hours || [] : null); };
     tradebar({ ...a, ended_at: null }, p, sheet);
+    if (!wide() && quiet) sheetLive({ ...a, ended_at: null }, p);
     if (!wide() && !quiet) { sheet(); const dd = $('#dlg'); if (dd) dd.addEventListener('close', drawDet, { once: true }); }
     if (!c) pairData(p.key).then((d) => { if (!d) return; PCACHE[p.key].d = d; if (pairSel === p.key && $('#detail')) put($('#detail'), detailHtml(a, d.pair || p, d.hours || [])); });
   }

@@ -36,6 +36,7 @@ except ImportError:  # pragma: no cover
     _brotli = None
 import html as _html  # noqa: E402
 
+import ai as AI  # noqa: E402
 import auth  # noqa: E402
 import engine as E  # noqa: E402
 import positions as POS  # noqa: E402
@@ -625,6 +626,73 @@ def api_pair(key: str, request: Request):
            "reason": reason, "last": {**_pair_live(last_doc, now), "stale": True} if last_doc else None,
            "hours": E.spread_hours(ref, since), "alerts": [_alert_live(a, now) for a in alerts]}
     return JSONResponse(doc, headers=NOSTORE)
+
+
+# ---- Ask AI (ENGINE-DIFF §15): a plain-English read of one market, server side only (engine/ai.py) ---------------------------------
+def _ai_ip_src(request: Request) -> tuple[str, str]:
+    """(client IP, where it came from) for the Ask AI counters. A client can write X-Forwarded-For itself, so on Railway the address set
+    by Railway's own edge wins: X-Envoy-External-Address (Envoy strips client-sent x-envoy-* headers), then X-Real-IP; only then the
+    RIGHTMOST global X-Forwarded-For entry (the hop the edge appended). Fly: Fly-Client-IP (_ip). Anywhere else: the peer, as _ip.
+    hotfix 29.11: a forged «X-Forwarded-For: 9.9.9.9» reset the free counter on prod."""
+    if any(os.environ.get(k) for k in ("RAILWAY_ENVIRONMENT", "RAILWAY_ENVIRONMENT_ID", "RAILWAY_PROJECT_ID")) and not os.environ.get("FLY_APP_NAME"):
+        import ipaddress
+        def ok(v):
+            try:
+                return ipaddress.ip_address(v).is_global
+            except ValueError:
+                return False
+        for h in ("x-envoy-external-address", "x-real-ip"):
+            v = (request.headers.get(h) or "").strip()
+            if ok(v):
+                return v, h
+        for h in reversed([x.strip() for x in (request.headers.get("x-forwarded-for") or "").split(",") if x.strip()]):
+            if ok(h):
+                return h, "x-forwarded-for(right)"
+    return _ip(request), "peer"
+
+
+def _ai_ip(request: Request) -> str:
+    return _ai_ip_src(request)[0]
+
+
+def _ai_who(request: Request) -> tuple[str, str]:
+    """(tier, counter key): signed in -> the wallet and its tier; signed out -> the IP and the tier of an anonymous visitor."""
+    addr = _address(request, strict=False)
+    tier = TG.viewer(addr)["tier"] if addr else TG.viewer(None)["tier"]
+    return tier, (AI.who_wallet(addr) if addr else AI.who_ip(_ai_ip(request)))
+
+
+@app.get("/api/ai/status")
+def api_ai_status(request: Request):
+    tier, who = _ai_who(request)
+    out = AI.status(tier, who)
+    if not _address(request, strict=False):
+        out["ip_src"] = _ai_ip_src(request)[1]          # which header the anonymous counter used (the header name only, never the address)
+    return JSONResponse(out, headers=NOSTORE)
+
+
+@app.post("/api/ai/explain")
+async def api_ai_explain(request: Request):
+    b = await _body(request)
+    key, mk = b.get("key"), b.get("model") or AI.DEFAULT
+    if not isinstance(key, str) or not _KEY.match(key):
+        return JSONResponse({"error": "invalid", "field": "key"}, status_code=422, headers=NOSTORE)
+    if not isinstance(mk, str) or mk not in AI.MODELS:
+        return JSONResponse({"error": "invalid", "field": "model", "allowed": list(AI.MODELS)}, status_code=422, headers=NOSTORE)
+
+    def run():
+        doc = json.loads(api_pair(key, request).body)         # the same document (and view) the visitor's page reads
+        tier, who = _ai_who(request)
+        f = _fills()
+        return AI.explain(doc, mk, tier, who, site=f["__SITE_URL__"], brand=f["__BRAND__"])
+    from starlette.concurrency import run_in_threadpool
+    try:
+        res = await run_in_threadpool(run)
+    except HTTPException as e:
+        if e.status_code == 404:
+            return JSONResponse({"error": "not found"}, status_code=404, headers=NOSTORE)
+        raise
+    return JSONResponse(res, headers=NOSTORE)
 
 
 @app.get("/api/config")
@@ -1375,6 +1443,14 @@ def strings_json(request: Request):
         STATS["304"] += 1
         return Response(status_code=304, headers={**h, "vary": "Accept-Encoding"})
     return _send_body(request, f["plain"], f["sha"], ".json", TYPES[".json"], h)
+
+
+@app.get("/img/models/{name}")
+def ai_model_logo(name: str, request: Request):
+    """The Ask AI model logos (web/img/models/*.svg, @lobehub/icons copies): the only nested asset folder (ENGINE-DIFF §15)."""
+    if not _NAME.fullmatch(name) or os.path.splitext(name)[1] != ".svg":
+        raise HTTPException(404)
+    return _serve(request, f"/img/models/{name}")
 
 
 @app.get("/{d}/{name}")

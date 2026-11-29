@@ -1,7 +1,18 @@
 /* /developers — open API docs: each section = h2 on its own row, the body under it on cols 1–9; built on base.css. */
-.dvp{display:flex;flex-direction:column;gap:96px}
+.dvp{display:flex;flex-direction:column;gap:96px;min-width:0}
 @media (max-width:767px){.dvp{gap:64px}}
-.dv{row-gap:24px;align-items:start}
+.dv{display:flex;flex-direction:column;gap:24px;scroll-margin-top:32px}
+
+/* «On this page»: the six section heads. ≥ 1024 a sticky rail in cols 10–12 (like /faq); below, one wrapped row above the sections.
+   The link of the section in view is t-1 (aria-current, developers.js). */
+.dv__nav{display:flex;flex-direction:column}
+.dv__nav > a{display:flex;align-items:center;min-height:44px;color:var(--t-2)}
+.dv__nav > a:hover,.dv__nav > a[aria-current]{color:var(--t-1)}
+@media (max-width:1023px){
+  .pg__g > .dv__rail{order:-1}
+  .dv__nav{flex-direction:row;flex-wrap:wrap;column-gap:24px}
+  .dv__nav > a{min-width:44px;justify-content:center}
+}
 
 /* code role (tokens «code», gate lock fe7499bb): the one hook for every code block, endpoint path and field name on this page.
    Red Hat Mono 400 14/1.5 at every width; words in mono outside pre / code / .code still fail gate rule 9. */
@@ -28,12 +39,12 @@
   white-space:pre;tab-size:2;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;overscroll-behavior-y:auto;
   -webkit-overflow-scrolling:touch;max-width:100%}
 .cb__pre code{color:inherit}
-.cb__nw{white-space:nowrap}
 .cb__pre--wrap{white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:hidden}
 .cb__pre[data-more]{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent)}
 .cb__pre[data-more]:focus-visible{-webkit-mask-image:none;mask-image:none}
-/* phone: every block wraps its lines like the agent block (nothing cut mid-word, no sideways scroll); from 768 the examples fit (≤ 64 chars) */
-@media (max-width:767px){.cb__pre{padding:16px;white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:hidden}}
+/* phone: the examples keep their indentation and scroll sideways inside the well (fade on the right while there is more); from 768
+   they fit (≤ 67 chars). Only the agent block, which is prose, wraps. */
+@media (max-width:767px){.cb__pre{padding:16px}}
 
 /* before you build: four lines with hairlines */
 .ln{display:flex;flex-direction:column}
@@ -58,6 +69,8 @@
   .fd__i{display:grid;grid-template-columns:240px minmax(0,1fr);column-gap:24px;align-items:baseline}
   .fd dd{max-width:32em}
 }
+/* code inside a field line: kept whole on its line (inline-block), broken only if it is longer than the line */
+.fd dd code,.fdg__h code{display:inline-block;max-width:100%;overflow-wrap:anywhere;color:var(--t-1)}
 .fd__tk{display:inline-flex;align-items:center;gap:8px;vertical-align:middle;white-space:nowrap}
 
 .dv__gh{gap:8px;align-self:flex-start}

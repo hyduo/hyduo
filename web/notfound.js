@@ -13,7 +13,7 @@
     let raw = ''; try { raw = decodeURIComponent(path.replace(/^\/pair\//i, '')); } catch { raw = ''; }
     const m = raw.match(/^(?:[a-z0-9]+_)?([A-Za-z0-9]{1,16})(?:--|$)/);
     const tt = m ? S('notfound.pair.title', '', { label: m[1].toUpperCase() }) : '', h1 = $('h1[data-s="notfound.title"]');
-    if (h1 && tt && tt !== 'notfound.pair.title') { h1.removeAttribute('data-s'); h1.textContent = tt; }
+    if (h1 && tt && tt !== 'notfound.pair.title') { h1.removeAttribute('data-s'); h1.textContent = tt; document.title = tt + ' · ' + PX.brand(); }
     swap('p[data-s="notfound.body"]', 'pair.missing');
     const c = swap('[data-s="notfound.cta"]', 'pair.back', 'All markets'); if (c) c.href = '/app/pairs';
   } else if (/^\/app\//i.test(path)) { const c = $('[data-s="notfound.cta"]'); if (c) c.href = '/app'; }

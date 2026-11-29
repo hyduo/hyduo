@@ -95,11 +95,12 @@
     put($('#mkClasses'), `<div class="banner mk__err"><span class="t-body">${esc(warm ? PX.startingTxt() : S('state.error.pairs', "Markets aren't loading right now."))} ${retry}</span></div>`);
     const el = $('#nFresh'); if (el.textContent !== msg) el.textContent = msg;
     $('#nDot').classList.add('dot--warn'); $('#nDot').classList.remove('pulse');
+    ['1', '2', '3'].forEach((k) => put($(`#scene [data-s="${k}"]`), `<span class="t-body">${esc(warm ? PX.startingTxt() : S('state.error.feed', "Live gaps aren't loading right now."))} ${retry}</span>`));
   }
   // the hero line's dot: accent pulse while the counters are read, a warn ring while they are not
   const hDot = (ok) => { const d = $('#hBadge .dot'); if (!d) return; d.classList.toggle('dot--acc', ok); d.classList.toggle('pulse', ok); d.classList.toggle('dot--warn', !ok); };
   // a status line whose dot is part of the line (the dot sits on the column line, the words follow it): only the words change
-  function line(el, t) { const n = [...el.childNodes].filter((x) => x.nodeType === 3); if (!n.length) el.append(t); else if (n[0].data !== t) { n[0].data = t; n.slice(1).forEach((x) => x.remove()); } }
+  function line(el, t) { el.querySelectorAll('[data-skeleton]').forEach((x) => x.remove()); const n = [...el.childNodes].filter((x) => x.nodeType === 3); if (!n.length) el.append(t); else if (n[0].data !== t) { n[0].data = t; n.slice(1).forEach((x) => x.remove()); } }
   const perH = (net) => (net == null ? null : (net / 100) * REF);
   // the public lists show money you could collect: liquid markets whose gap is above $0.00 / h on $10,000 a leg
   // one row per ticker (the widest of its deployers), so IREN never shows twice with two numbers
@@ -115,7 +116,7 @@
 
   function badge() {
     const c = (ST && ST.counts) || {};
-    hDot(true); line($('#hBadge'), S('landing2.hero.badge', '', { open: AL ? openAl().length : (c.open ?? '—'), alerts_24h: c.alerts_24h ?? '—' }));
+    hDot(true); line($('#hBadge'), nb(S('landing2.hero.badge', '', { open: AL ? openAl().length : (c.open ?? '—'), alerts_24h: c.alerts_24h ?? '—' })));
   }
   // the confluence object: the widest live gap — Hyperliquid's rate on top, Lighter's below, both flowing into the pair
   function hero() {
@@ -138,9 +139,11 @@
         <span class="t-small" id="duoCap"></span>`;
     } else if ($('#duoFig').dataset.val !== fig) { const f = $('.duo__fig'); f.classList.remove('tick'); void f.offsetWidth; f.classList.add('tick'); }
     PX.rollSet($('#duoFig'), fig);
-    $('#duoCap').textContent = S('landing4.hero.figure_caption', '', { payback_h: p.payback_h != null ? (+p.payback_h).toFixed(1) : '—' });
+    $('#duoCap').textContent = S('landing4.hero.figure_caption', '', { payback_h: pbTxt(p) });
     put($('#duoF'), `<span class="t-small">${esc(S('steady.full', '', { held: (p.stab && p.stab.held) || 0, hours: (p.stab && p.stab.hours) || 0 }))}</span>${steady(p.stab) || ''}`);
   }
+  // «fees covered in {payback_h} h»: <0.1 under six minutes, whole hours from 100, one decimal between (as everywhere on the site)
+  const pbTxt = (p) => { const h = p && p.payback_h != null ? +p.payback_h : NaN; return !isFinite(h) ? '—' : h < 0.1 ? '<0.1' : h >= 100 ? Math.round(h).toLocaleString('en-US') : h.toFixed(1); };
   const put = (el, html) => { if (el && el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; } };
 
   // the counters line under the tiles: «193 markets on both exchanges · read 12 s ago» (or «last read 12:03 UTC · retrying»)
@@ -159,14 +162,18 @@
   setInterval(() => { if (ST) proof(); }, 1000);
 
   // the widest gaps: one tile per market, the coin as the hero of the tile, each tile its own crop of the painting
+  // «$12.35 / h» as two unbreakable parts: the amount and the unit; a phone tile sets the unit on its own line in every tile of the row
+  const figParts = (v) => { const u = usd(v), t = S('landing4.cases.best.value', '{usd_h} / h', { usd_h: u }), i = t.indexOf(u);
+    if (i < 0) return `<span class="tile__n">${esc(t)}</span>`;
+    const rest = t.slice(i + u.length).trim(); return `<span class="tile__n">${esc(t.slice(0, i + u.length))}</span>${rest ? ` <span>${esc(rest)}</span>` : ''}`; };
   const CROPS = [['8% 38%', '300%'], ['30% 62%', '360%'], ['52% 30%', '320%'], ['74% 58%', '380%'], ['96% 42%', '300%'], ['18% 72%', '340%'], ['64% 22%', '360%'], ['86% 66%', '320%']];
   function rail() {
     const top = tilesOf(); const el = $('#rail'); if (!top.length) return;
     const html = top.map((p, i) => { const [pos, sz] = CROPS[i % CROPS.length];
       return `<a class="tile" href="${pairUrl(p.key)}" aria-label="${esc(labelText(p) + ': ' + S('landing4.cases.best.value', '{usd_h} / h', { usd_h: usd(perH(p.net)) }))}">
         <span class="tile__art"><span class="tile__paint" style="--pos:${pos};--sz:${sz}"></span><span class="tile__rk t-label">${String(i + 2).padStart(2, '0')}</span>
-          <span class="tile__who" data-ctx="hero">${coin(p, 'hero')}<span class="t-name">${label(p)}</span></span>
-          <span class="tile__fig"><span class="t-figl ${PX.gc(perH(p.net))}">${esc(S('landing4.cases.best.value', '{usd_h} / h', { usd_h: usd(perH(p.net)) }))}</span><span class="tile__sp" data-k="${esc(p.key)}">${HOURS[p.key] ? spark(HOURS[p.key]) : ''}</span></span></span>
+          <span class="tile__who" data-ctx="hero">${coin(p, 'hero')}<span class="t-name">${label(p).replace(/:(?![^<]*>)/g, ':<wbr>')}</span></span>
+          <span class="tile__fig"><span class="t-figl ${PX.gc(perH(p.net))}">${figParts(perH(p.net))}</span><span class="tile__sp" data-k="${esc(p.key)}">${HOURS[p.key] ? spark(HOURS[p.key]) : ''}</span></span></span>
         <span class="tile__meta"><span class="tile__nm"><span class="t-label">${esc(PX.CLSN(p.cls))}</span><span class="t-nums">${esc(pct(p.net) + ' / h')}</span></span>
           <span class="t-small">${esc(S('landing4.cases.steady', '', { held: (p.stab && p.stab.held) || 0, hours: (p.stab && p.stab.hours) || 0 }))}</span>${legs(p.long)}</span></a>`; }).join('');
     put(el, html);
@@ -219,20 +226,24 @@
   // ---- how it works: four steps, one scene state per step (switches when a step crosses the viewport's middle). The four states share
   // one grid cell, so the scene is as tall as its tallest state and switching never moves anything
   function how() {
-    $('#steps').innerHTML = [1, 2, 3, 4].map((i) => `<li class="how__step${i === 1 ? ' on' : ''}" data-i="${i - 1}"><span class="t-label">${String(i).padStart(2, '0')}</span><h3 class="t-h3">${esc(S('landing2.steps.' + i + '.title', ''))}</h3><p class="t-body c-2">${esc(S('landing2.steps.' + i + '.line', ''))}</p>${badgeOf(i)}</li>`).join('');
+    // the four <li> are made once and stay (the step observer watches them); a copy refresh (px:strings after /api/token) rewrites only
+    // what is inside each step, never the steps themselves
+    const inner = (i) => `<span class="t-label">${String(i).padStart(2, '0')}</span><h3 class="t-h3">${esc(S('landing2.steps.' + i + '.title', ''))}</h3><p class="t-body c-2">${esc(S('landing2.steps.' + i + '.line', ''))}</p>${badgeOf(i)}`;
+    const li = $$('#steps > .how__step');
+    if (li.length !== 4) $('#steps').innerHTML = [1, 2, 3, 4].map((i) => `<li class="how__step${i === 1 ? ' on' : ''}" data-i="${i - 1}">${inner(i)}</li>`).join('');
+    else li.forEach((el, k) => { const h = inner(k + 1); if (el.innerHTML !== h) el.innerHTML = h; });
     if (!$('#scene .sc')) $('#scene').innerHTML = `<div class="sc on" data-s="0"></div><div class="sc" data-s="1"></div><div class="sc" data-s="2"></div><div class="sc" data-s="3"></div>`;
     sceneSize(); sceneSkel();
-    // px:strings rebuilds the step <li>s: re-observe the new nodes and restore the current step (the observer was bound to the old ones)
-    if (how.on) { if (how.io) { how.io.disconnect(); $$('.how__step').forEach((s) => how.io.observe(s)); } how.set(how.cur, 1); return; } how.on = 1;
-    const steps = () => $$('.how__step'); how.cur = 0;
-    const set = how.set = (i, force) => { if (i === how.cur && !force) return; how.cur = i; steps().forEach((s, k) => s.classList.toggle('on', k === i)); $$('#scene .sc').forEach((s, k) => s.classList.toggle('on', k === i));
+    if (how.on) return; how.on = 1;
+    const steps = () => $$('.how__step'); let cur = 0;
+    const set = (i) => { if (i === cur) return; cur = i; steps().forEach((s, k) => s.classList.toggle('on', k === i)); $$('#scene .sc').forEach((s, k) => s.classList.toggle('on', k === i));
       $('#howN').textContent = String(i + 1).padStart(2, '0') + ' / 04'; $('#howBar').style.transform = `scaleX(${(i + 1) / 4})`; };
     if (innerWidth >= 1024 && 'IntersectionObserver' in window) {
-      const io = how.io = new IntersectionObserver((es) => es.forEach((x) => { if (x.isIntersecting) set(+x.target.dataset.i); }), { rootMargin: '-50% 0px -50% 0px' });
+      const io = new IntersectionObserver((es) => es.forEach((x) => { if (x.isIntersecting) set(+x.target.dataset.i); }), { rootMargin: '-50% 0px -50% 0px' });
       steps().forEach((s) => io.observe(s));
     } else if (!PX.RM && 'IntersectionObserver' in window) {
       // phones and tablets: the scene sits under the steps and walks through the four states while it is on screen
-      let t = null; const io = new IntersectionObserver((es) => es.forEach((x) => { clearInterval(t); if (x.isIntersecting) t = setInterval(() => set((how.cur + 1) % 4), 3200); }));
+      let t = null; const io = new IntersectionObserver((es) => es.forEach((x) => { clearInterval(t); if (x.isIntersecting) t = setInterval(() => set((cur + 1) % 4), 3200); }));
       io.observe($('#scene'));
     }
   }
@@ -254,7 +265,7 @@
     // state 2 «catch the gap»: one market, picked (the next gap after the tiles), not a second list of the tiles above
     if (!(p.key in HOURS)) { HOURS[p.key] = null; PX.api('/api/pair/' + encodeURIComponent(p.key)).then((d) => { HOURS[p.key] = (d && d.hours ? d.hours.slice(-24) : []); sceneBars(); }).catch(() => {}); }
     put($('#scene [data-s="1"]'), `<div class="sc__pick" data-ctx="card">${coin(p, 'card')}<span class="stack gap-12"><span class="t-name">${label(p)}</span>${legs(p.long)}</span><span class="t-figl ${PX.gc(perH(p.net))}">${esc(S('landing4.cases.best.value', '{usd_h} / h', { usd_h: usd(perH(p.net)) }))}</span></div>
-      <span class="t-small">${esc(S('landing4.hero.figure_caption', '', { payback_h: p.payback_h != null ? (+p.payback_h).toFixed(1) : '—' }))}</span>`);
+      <span class="t-small">${esc(S('landing4.hero.figure_caption', '', { payback_h: pbTxt(p) }))}</span>`);
     const leg = (v) => { const side = p.long === v ? 'long' : 'short'; return `<div class="sc__leg">${tag(side)}${PX.vname(v, '24')}<span class="st">${esc(S('app2.leg.filled', 'Filled'))}</span></div>`; };
     put($('#scene [data-s="2"]'), `<div class="row gap-12" data-ctx="card">${coin(p, 'card')}<div class="stack gap-12"><span class="t-name">${label(p)}</span><span class="t-small">${esc(S('calc.position_note', '', { size: money(REF) }))}</span></div></div>${leg(p.long)}${leg(PX.other(p.long))}`);
     sceneBars();

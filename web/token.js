@@ -55,7 +55,7 @@
     $('#ca').innerHTML = PX.caSlot(true);
     $('#caN').textContent = ca ? S('token.ca.posted', '') : S('token.ca.pending', '');
     // the next step once the token is out: where to get it (Montra, the pool's venue) — a quiet secondary link, no price talk
-    $('#tkCta').innerHTML = ca ? `<a class="t-ui lnk tkbuy" href="https://montramarkets.xyz/token/${esc(ca)}" target="_blank" rel="noopener">${PX.tokenIcon('row')}<span data-s="token.buy" data-fb>${esc(S('token.buy', 'Get $HYDUO on Montra'))}</span><span class="ar" aria-hidden="true">↗</span></a>` : PX.XH ? `<a class="btn btn--secondary" data-btn="secondary" href="${PX.xUrl()}" target="_blank" rel="noopener">${PX.XMARK}<span>${esc(innerWidth < 420 ? S('tiers.cta.prelaunch_short', 'Follow on X') : S('tiers.cta.prelaunch', ''))}</span></a>` : '';
+    $('#tkCta').innerHTML = ca ? `<a class="t-ui lnk tkbuy" href="https://montramarkets.xyz/token/${esc(ca)}" target="_blank" rel="noopener">${PX.tokenIcon('row')}<span data-s="token.buy" data-fb>${esc(S('token.buy', 'Get $HYDUO on Montra'))}</span></a>` : PX.XH ? `<a class="btn btn--secondary" data-btn="secondary" href="${PX.xUrl()}" target="_blank" rel="noopener">${PX.XMARK}<span>${esc(innerWidth < 420 ? S('tiers.cta.prelaunch_short', 'Follow on X') : S('tiers.cta.prelaunch', ''))}</span></a>` : '';
     }
     // where $HYDUO lives: the Elysium badge as the kicker, the title, chain / gas / pool (the pool row says where it launches), where the trades run
     const kv = (l, v) => `<dt class="t-body">${esc(S('token.where.' + l + '.label', ''))}</dt><dd class="t-body">${v}</dd>`;

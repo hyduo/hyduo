@@ -491,8 +491,58 @@
   const ticketPreset = (def) => { const t = store.get(TK_K, null); const d = def || { size_usd: PUB, leverage: 2 }; return { size_usd: t && +t.size_usd > 0 ? +t.size_usd : +d.size_usd || PUB, leverage: t && +t.leverage > 0 ? +t.leverage : +d.leverage || 2 }; };
   // the ticket's «Details» (numbers, the size line, the risk line): one open / closed state for every ticket on the page
   let TK_MORE = false;
+  // a data poll never re-creates a ticket the visitor is working in: while a field inside it has focus (or holds a value not yet
+  // valid, its hint on screen), or the keyboard is on one of its controls, a poll on the same market patches only the live numbers
+  // in place (rates, you get / pay, the gap's $ / h, fees, price gap, fees covered); a change that needs another layout (the gap
+  // gone, sides flipped, caps) waits until the visitor leaves the ticket. Another market always redraws it.
+  const tkNet = (p) => (p ? (p.net_now ?? p.net) : null), tkGap = (n) => n != null && n > 0 && Math.abs(n) >= 0.00005;
+  const tkF = (p, v) => (p && p[v] && p[v].f != null ? +p[v].f : !p ? null : v === 'hl' ? p.f_hl : p.f_lt);
+  const tkKey = (p) => (p ? String(p.key) + '|' + (p.id ?? '') : '');
+  const tkShape = (p, o) => JSON.stringify([tkKey(p), !!p, tkGap(tkNet(p)), p && p.long ? p.long : 'hl', !gateOpen() && o.tier !== 'whale', gateOpen(), !!o.closed, levMax(p) || 0,
+    !!(p && p.hl && p.lt && +p.hl.px > 0 && +p.lt.px > 0), !!(p && p.delayed && p.as_of)]);
+  const tkEditing = (host) => { const a = document.activeElement;
+    if (a && a !== document.body && host.contains(a) && (a.tagName === 'INPUT' || a.matches(':focus-visible'))) return true;
+    const f = $('#tkMg', host); return !!(f && f.closest('.field') && f.closest('.field').classList.contains('field--err')); };
   function ticket(host, p, o = {}) {
     if (!host) return;
+    const st = host._tk;
+    if (st && st.key === tkKey(p) && host.querySelector('.tk') && tkEditing(host)) {
+      tkPatch(host, p, o);
+      if (st.shape !== tkShape(p, o)) { st.next = [p, o]; tkWait(host); } else st.next = null;
+      return;
+    }
+    tkRender(host, p, o);
+  }
+  // the layout change a poll brought while the visitor was in the ticket: drawn once focus leaves it (and the field is valid again)
+  function tkWait(host) {
+    if (host._tkw) return; host._tkw = true;
+    host.addEventListener('focusout', () => setTimeout(() => { const st = host._tk; if (!st || !st.next || tkEditing(host)) return; const [p, o] = st.next; st.next = null; tkRender(host, p, o); }, 0));
+  }
+  // patch the live numbers of a drawn ticket in place (same market): no node with focus or a typed value is touched. The phone /
+  // tablet sheet uses it on every poll (it never redraws under the visitor); the rail uses it while the visitor is editing.
+  function tkPatch(host, p, o = {}) {
+    const st = host._tk; if (!st || st.key !== tkKey(p)) return;
+    st.p = p; st.o = o; st.net = tkNet(p); st.gap = tkGap(st.net); st.pb = p ? (p.payback_h_now ?? p.payback_h) : null;
+    const set = (k, t) => { const e = $(`[data-tk="${k}"]`, host); if (e && e.textContent !== t) e.textContent = t; };
+    const net = st.net, gap = st.gap, pb = st.pb, sz = st.bad ? null : st.sz;
+    ['hl', 'lt'].forEach((v) => { const f = tkF(p, v); set('r-' + v, pct(f));
+      const y = $(`[data-tk="you-${v}"]`, host); if (!y || f == null) return; const gets = v === st.long ? -f : f;
+      const t = gets >= 0 ? S('app.alerts.detail.receive', 'you get {r}% / h', { r: Math.abs(gets).toFixed(4) }) : S('app.alerts.detail.pay', 'you pay {r}% / h', { r: Math.abs(gets).toFixed(4) });
+      if (y.textContent !== t) y.textContent = t; y.classList.toggle('c-dn', gets < 0); });
+    set('usdl', p && p.delayed && p.as_of ? S('calc.per_h_asof', 'Gap at {time} UTC', { time: clock(p.as_of).replace(' UTC', '') }) : S('calc.per_h', 'The gap now'));
+    const ue = $('[data-tk="usd"]', host);
+    if (ue) { const v = gap && sz != null ? (net / 100) * sz : null, t = v != null ? S('calc.per_h_val', '{usd_h} / h', { usd_h: usd(v) }) : '—', c = 't-numl ' + (gap ? (v != null ? gc(v) : 'c-3') : 'c-3');
+      if (ue.textContent !== t) ue.textContent = t; if (ue.className !== c) ue.className = c; }
+    if (sz != null) set('fees', usd(sz * takers(p) / 100));
+    set('pb', !st.bad && gap && pb != null && isFinite(pb) ? hrs(+pb) : '—');
+    const pgap = p && p.hl && p.lt && +p.hl.px > 0 && +p.lt.px > 0 ? (p.hl.px / p.lt.px - 1) * 100 : null; if (pgap != null) set('pgap', pct(pgap, 2));
+    if (levMax(p)) set('max', S('calc.max', 'Max leverage: Hyperliquid {hl}× · Lighter {lt}×', { hl: (p.hl && p.hl.maxlev) || '—', lt: (p.lt && p.lt.maxlev) || '—' }));
+    const gb = $('[data-tkgo]', host); if (gb) { const d = !(!st.bad && p && gap && !o.closed); if (gb.disabled !== d) gb.disabled = d; }
+  }
+  function tkRender(host, p, o = {}) {
+    if (!host) return;
+    // a control that had the focus gets it back after the redraw (a chip, a leverage step, the mode switch, «Details»)
+    const af = document.activeElement, fsel = af && host.contains(af) ? (af.id ? '#' + af.id : ['data-sz', 'data-lv', 'data-md'].map((k) => (af.hasAttribute(k) ? `[${k}="${af.getAttribute(k)}"]` : null)).find(Boolean) || (af.hasAttribute('data-tkgo') ? '[data-tkgo]' : af.classList.contains('tk__mbtn') ? '.tk__mbtn' : null)) : null;
     // «Details» folds only in the cabinet (its rail must fit one screen); /pair keeps every line of the ticket open as before
     const fold = document.body.dataset.page === 'app';
     const pr = ticketPreset(o.preset);
@@ -502,11 +552,11 @@
     const net = p ? (p.net_now ?? p.net) : null, gap = net != null && net > 0 && Math.abs(net) >= 0.00005;
     const pb = p ? (p.payback_h_now ?? p.payback_h) : null;
     const long = p && p.long ? p.long : 'hl', short = other(long);
-    const fr = (v) => (p && p[v] && p[v].f != null ? +p[v].f : !p ? null : v === 'hl' ? p.f_hl : p.f_lt);
+    const fr = (v) => tkF(p, v);
     const legRow = (v, side) => { const f = fr(v), gets = f == null ? null : side === 'long' ? -f : f;
       // no gap: neither leg is a long or a short yet, and there is nothing to get or pay — the rate only
-      if (p && !gap) return `<div class="tk__leg tk__leg--flat">${vname(v, '24')}<span class="t-num tk__rate">${pct(f)}</span></div>`;
-      return `<div class="tk__leg">${tag(side)}${vname(v, '24')}<span class="t-num tk__rate">${pct(f)}</span><span class="t-small tk__you ${gets != null && gets < 0 ? 'c-dn' : ''}">${gets == null ? (p ? '' : '<span class="sk sk--txt" data-skeleton>&nbsp;</span>') : esc(gets >= 0 ? S('app.alerts.detail.receive', 'you get {r}% / h', { r: Math.abs(gets).toFixed(4) }) : S('app.alerts.detail.pay', 'you pay {r}% / h', { r: Math.abs(gets).toFixed(4) }))}</span></div>`; };
+      if (p && !gap) return `<div class="tk__leg tk__leg--flat">${vname(v, '24')}<span class="t-num tk__rate" data-tk="r-${v}">${pct(f)}</span></div>`;
+      return `<div class="tk__leg">${tag(side)}${vname(v, '24')}<span class="t-num tk__rate" data-tk="r-${v}">${pct(f)}</span><span class="t-small tk__you ${gets != null && gets < 0 ? 'c-dn' : ''}"${gets == null ? '' : ` data-tk="you-${v}"`}>${gets == null ? (p ? '' : '<span class="sk sk--txt" data-skeleton>&nbsp;</span>') : esc(gets >= 0 ? S('app.alerts.detail.receive', 'you get {r}% / h', { r: Math.abs(gets).toFixed(4) }) : S('app.alerts.detail.pay', 'you pay {r}% / h', { r: Math.abs(gets).toFixed(4) }))}</span></div>`; };
     const mode = store.get(TK_M, 'size') === 'margin' ? 'margin' : 'size', lev = pr.leverage;
     const mg = mode === 'margin' ? cents(Math.max(10, +store.get(TK_G, 0) || Math.round(pr.size_usd / lev))) : null;
     const sz = mode === 'margin' ? cents(mg * lev) : pr.size_usd, fees = sz * takers(p) / 100;
@@ -523,9 +573,9 @@
       </div>
       ${mode === 'size' ? `<div class="seg seg--fill tk__sz" role="radiogroup" aria-label="${esc(S('app.oneclick.size', 'Size per leg'))}" style="--n:${SIZES.length}">${SIZES.map((x) => `<button type="button" data-btn="seg" role="radio" aria-checked="${x === sz}" data-sz="${x}">${kmoney(x)}</button>`).join('')}</div>` : ''}
       <div class="tk__legs">${legRow(long, 'long') + legRow(short, 'short')}</div>
-      <div class="tk__lev"><div class="tk__levh"><span class="t-ui">${esc(S('calc.leverage', 'Leverage'))}</span>${mx || !p ? `<span class="t-small">${esc(S('calc.max', 'Max leverage: Hyperliquid {hl}× · Lighter {lt}×', { hl: (p && p.hl && p.hl.maxlev) || '—', lt: (p && p.lt && p.lt.maxlev) || '—' }))}</span>` : ''}</div>
+      <div class="tk__lev"><div class="tk__levh"><span class="t-ui">${esc(S('calc.leverage', 'Leverage'))}</span>${mx || !p ? `<span class="t-small"${mx ? ' data-tk="max"' : ''}>${esc(S('calc.max', 'Max leverage: Hyperliquid {hl}× · Lighter {lt}×', { hl: (p && p.hl && p.hl.maxlev) || '—', lt: (p && p.lt && p.lt.maxlev) || '—' }))}</span>` : ''}</div>
         <div class="seg seg--fill" role="radiogroup" aria-label="${esc(S('calc.leverage', 'Leverage'))}" style="--n:${levs.length}">${levs.map((x) => `<button type="button" data-btn="seg" role="radio" aria-checked="${x === lev}" data-lv="${x}"${levOk(x) ? '' : ' disabled'}>${x}×</button>`).join('')}</div></div>
-      <div class="tk__collect"><span class="t-ui">${esc(p && p.delayed && p.as_of ? S('calc.per_h_asof', 'Gap at {time} UTC', { time: clock(p.as_of).replace(' UTC', '') }) : S('calc.per_h', 'The gap now'))}</span><span class="t-numl ${gap ? gc(perh) : 'c-3'}" data-tk="usd">${gap ? esc(S('calc.per_h_val', '{usd_h} / h', { usd_h: usd(perh) })) : '—'}</span></div>
+      <div class="tk__collect"><span class="t-ui" data-tk="usdl">${esc(p && p.delayed && p.as_of ? S('calc.per_h_asof', 'Gap at {time} UTC', { time: clock(p.as_of).replace(' UTC', '') }) : S('calc.per_h', 'The gap now'))}</span><span class="t-numl ${gap ? gc(perh) : 'c-3'}" data-tk="usd">${gap ? esc(S('calc.per_h_val', '{usd_h} / h', { usd_h: usd(perh) })) : '—'}</span></div>
       ${gap ? '' : `<p class="t-small">${esc(p ? S('calc.no_gap', 'No gap on this market right now.') : S('app.empty.loading', 'Reading Hyperliquid and Lighter…'))}</p>`}
 
       ${gated ? `<div class="tk__gate stack gap-16"><div class="row gap-12">${ic('lock')}<span class="t-ui">${esc(S('app.open.gate', 'One click on both legs needs Whale.'))}</span></div>
@@ -540,29 +590,32 @@
       <dl class="kv tk__kv">
         ${mode === 'margin' ? '' : `<dt class="t-body">${esc(S('calc.margin', 'Margin per leg'))}</dt><dd class="t-num" data-tk="margin">${usd(sz / lev)}</dd>`}
         <dt class="t-body">${esc(S('app.trade.fees', 'Entry fees, both legs'))}</dt><dd class="t-num" data-tk="fees">${usd(fees)}</dd>
-        ${pgap != null ? `<dt class="t-body">${esc(S('app.trade.price_gap', 'Price gap'))}</dt><dd class="t-num">${pct(pgap, 2)}</dd>` : p ? '' : `<dt class="t-body">${esc(S('app.trade.price_gap', 'Price gap'))}</dt><dd class="t-num"><span class="sk sk--txt" data-skeleton>&nbsp;</span></dd>`}
+        ${pgap != null ? `<dt class="t-body">${esc(S('app.trade.price_gap', 'Price gap'))}</dt><dd class="t-num" data-tk="pgap">${pct(pgap, 2)}</dd>` : p ? '' : `<dt class="t-body">${esc(S('app.trade.price_gap', 'Price gap'))}</dt><dd class="t-num"><span class="sk sk--txt" data-skeleton>&nbsp;</span></dd>`}
         <dt class="t-body">${esc(S('calc.payback', 'Fees covered in'))}</dt><dd class="t-num" data-tk="pb">${gap && pb != null && isFinite(pb) ? hrs(+pb) : '—'}</dd>
       </dl>
       <p class="t-small tk__risk">${esc(S('pair.risk', 'Funding resets every hour and can flip. Each leg liquidates on its own exchange.'))}</p></div></div>
     </div>`;
-    const put = (sz2, lv2) => { store.set(TK_K, { size_usd: sz2, leverage: lv2 }); if (mode === 'margin') store.set(TK_G, cents(sz2 / lv2)); ticket(host, p, o); if (o.onChange) o.onChange({ size_usd: sz2, leverage: lv2 }); };
+    // the ticket's live state: a poll that patches in place (tkPatch) updates it, so typing after a poll computes from the fresh numbers
+    const st = host._tk = { key: tkKey(p), shape: tkShape(p, o), p, o, net, gap, pb, long, sz, bad: false, next: null };
+    if (fsel) { const n = $(fsel, host); if (n && !n.disabled) n.focus({ preventScroll: true }); }
+    const put = (sz2, lv2) => { store.set(TK_K, { size_usd: sz2, leverage: lv2 }); if (mode === 'margin') store.set(TK_G, cents(sz2 / lv2)); tkRender(host, st.p, st.o); if (st.o.onChange) st.o.onChange({ size_usd: sz2, leverage: lv2 }); };
     $$('.tk__mbtn', host).forEach((b) => b.addEventListener('click', () => { TK_MORE = !TK_MORE; b.setAttribute('aria-expanded', String(TK_MORE)); const r = document.getElementById(b.getAttribute('aria-controls')); if (r) r.hidden = !TK_MORE; }));
     $$('[data-md]', host).forEach((b) => b.addEventListener('click', () => { if (b.dataset.md === mode) return; store.set(TK_M, b.dataset.md); if (b.dataset.md === 'margin') store.set(TK_G, cents(sz / lev)); put(sz, lev); }));
     // by margin: the size of a leg = margin × leverage, written in place while typing (the field keeps its focus)
     // a margin that is not a number or under $10: the field says so under it, every figure computed from it shows «—» (never the last
     // value or one computed from the bad input) and «Open both legs» waits until the field is valid again
-    const goOk = !!(p && gap && !o.closed);
     const mi = $('#tkMg', host); if (mi) mi.addEventListener('input', () => {
       const raw = String(mi.value).replace(/[$,\s]/g, ''), n = /^\d+(\.\d+)?$|^\.\d+$/.test(raw) ? +raw : NaN; const ok = isFinite(n) && n >= 10;
       mi.closest('.field').classList.toggle('field--err', !ok); if (ok) mi.removeAttribute('aria-invalid'); else mi.setAttribute('aria-invalid', 'true');
       const er = $('#tkMgErr', host); if (er) { const t = ok ? '' : S('calc.invalid.margin', 'Margin per leg: a number, $10 or more, like 500.'); if (er.textContent !== t) er.textContent = t; er.hidden = ok; }
       const set = (k, t) => { const e = $(`[data-tk="${k}"]`, host); if (e) e.textContent = t; };
-      const gb = $('[data-tkgo]', host); if (gb) gb.disabled = !(ok && goOk);
-      if (!ok) { ['size', 'fees', 'pb'].forEach((k) => set(k, '—')); set('sizen', '\u00a0'); if (gap) set('usd', '—'); return; }
-      const s2 = cents(n * lev); store.set(TK_G, n); store.set(TK_K, { size_usd: s2, leverage: lev });
-      set('size', money(s2)); set('sizen', S('calc.position_note', '{size} long + {size} short.', { size: money(s2) })); set('fees', usd(s2 * takers(p) / 100));
-      if (gap) { set('usd', S('calc.per_h_val', '{usd_h} / h', { usd_h: usd((net / 100) * s2) })); set('pb', pb != null && isFinite(pb) ? hrs(+pb) : '—'); }
-      if (o.onChange) o.onChange({ size_usd: s2, leverage: lev });
+      const gb = $('[data-tkgo]', host); if (gb) gb.disabled = !(ok && st.p && st.gap && !st.o.closed);
+      st.bad = !ok;
+      if (!ok) { ['size', 'fees', 'pb'].forEach((k) => set(k, '—')); set('sizen', '\u00a0'); if (st.gap) set('usd', '—'); return; }
+      const s2 = cents(n * lev); st.sz = s2; store.set(TK_G, n); store.set(TK_K, { size_usd: s2, leverage: lev });
+      set('size', money(s2)); set('sizen', S('calc.position_note', '{size} long + {size} short.', { size: money(s2) })); set('fees', usd(s2 * takers(st.p) / 100));
+      if (st.gap) { const ue = $('[data-tk="usd"]', host), v = (st.net / 100) * s2; set('usd', S('calc.per_h_val', '{usd_h} / h', { usd_h: usd(v) })); if (ue) ue.className = 't-numl ' + gc(v); set('pb', st.pb != null && isFinite(st.pb) ? hrs(+st.pb) : '—'); }
+      if (st.o.onChange) st.o.onChange({ size_usd: s2, leverage: lev });
     });
     if (mi) mi.addEventListener('change', () => { const raw = String(mi.value).replace(/[$,\s]/g, ''), n = +raw; if (/^\d+(\.\d+)?$|^\.\d+$/.test(raw) && n >= 10) mi.value = money(cents(n)); });
     $$('[data-sz]', host).forEach((b) => b.addEventListener('click', () => put(+b.dataset.sz, lev)));
@@ -573,7 +626,8 @@
     // the shown size and leverage are written to the store first, so a page that hands over to /app (pair.js) sends the same
     const go = $('[data-tkgo]', host); if (go && o.onOpen) go.addEventListener('click', () => { const t = store.get(TK_K, null);
       const c = mode === 'margin' && t && +t.leverage === lev && +t.size_usd > 0 ? { size_usd: +t.size_usd, leverage: lev } : { size_usd: sz, leverage: lev };
-      store.set(TK_K, c); o.onOpen(c); });
+      store.set(TK_K, c); (st.o.onOpen || o.onOpen)(c); });
+    if (window.PXAI && p && p.key) window.PXAI.mount(host, p, o);   // «Ask AI» (ai.js): its block in the ticket
   }
 
   // ---- the 24 settled hours chart and the two-exchange stats table (the /app detail and the /pair page share them) ------------------
@@ -612,5 +666,5 @@
   const faqItem = (q0, aHtml, open, q = String(q0).trim()) => `<details${open ? ' open' : ''}><summary class="t-h3">${/\$HYDUO/.test(q) ? `<span class="faq__q">${esc(q)}\u2060<span class="faq__tk">${tokenIcon()}</span></span>` : `<span>${esc(q)}</span>`}${ic('plus')}</summary><p class="ans t-body"${open ? '' : ' hidden'}>${aHtml}</p></details>`;
   document.addEventListener('toggle', (e) => { const d = e.target; if (d && d.tagName === 'DETAILS') { const a = d.querySelector(':scope > .ans'); if (a) a.hidden = !d.open; } }, true);
   window.PX = { gc, PUB, config, engineStall, partialTxt, delayNote, venueState, vAge, venueDownTxt, venuesLive, pairStaleTxt, startingTxt, reasonTxt, nowS, say, brand, XH, xUrl, XMARK, GHMARK, GHURL, token, tokenP, gateOpen, caOf, caSlot, addrHtml, copyText, openLine, nbh, hbIn, badge, chipFor, tierName, badgeText, RM, esc, $, $$, S, boot, prefetch, fresh, applyStrings, pct, usd, money, kmoney, hrs, mmss, big, ago, dur, clock, REASON, api, poll,
-    coin, tokenIcon, withToken, dex, dexOf, venue, vname, built, marks, marksH, legs, tag, label, labelText, pairUrl, tradeUrl, VN, CLSN, MARK, brandLink, dot, IC, ic, NEED, TIER_NAME, roll, rollSet, toFunding, countdown, cdWords, motion, loops, store, levMax, takers, dupSet, bk, steady, steadyTxt, spark, chrome, ticket, ticketPreset, tkLev, other, sideWord, chartHtml, statsHtml, TH, faqItem, ovl, whenBooted };
+    coin, tokenIcon, withToken, dex, dexOf, venue, vname, built, marks, marksH, legs, tag, label, labelText, pairUrl, tradeUrl, VN, CLSN, MARK, brandLink, dot, IC, ic, NEED, TIER_NAME, roll, rollSet, toFunding, countdown, cdWords, motion, loops, store, levMax, takers, dupSet, bk, steady, steadyTxt, spark, chrome, ticket, ticketLive: tkPatch, ticketPreset, tkLev, other, sideWord, chartHtml, statsHtml, TH, faqItem, ovl, whenBooted };
 })();
