@@ -575,7 +575,7 @@
       <div class="tk__well">
         <div class="seg seg--fill" role="radiogroup" aria-label="${esc(S('calc.title', 'Leverage calculator'))}" style="--n:2"><button type="button" data-btn="seg" role="radio" aria-checked="${mode === 'size'}" data-md="size">${esc(S('calc.by_size', 'By size'))}</button><button type="button" data-btn="seg" role="radio" aria-checked="${mode === 'margin'}" data-md="margin">${esc(S('calc.by_margin', 'By margin'))}</button></div>
         ${mode === 'margin' ? `<div class="grp" data-prox-group><label class="glabel" for="tkMg" data-prox="label">${esc(S('calc.margin', 'Margin per leg'))}</label><span class="field" data-prox="control"><input class="num" id="tkMg" type="text" inputmode="decimal" autocomplete="off" value="${esc(money(mg))}" aria-label="${esc(S('calc.a11y_margin', 'Margin on each leg, in dollars'))}" aria-describedby="tkMgErr"></span><p class="hint hint--err" id="tkMgErr" data-prox="hint" role="alert" hidden></p></div>` : ''}
-        <span class="t-small">${esc(mode === 'margin' ? S('calc.position', 'Size of a leg') : S('app.oneclick.size', 'Size per leg'))}</span>
+        <span class="t-small">${esc(S('app.oneclick.size', 'Size per leg'))}</span>
         <span class="t-figxl" data-tk="size">${money(sz)}</span>
       </div>
       ${mode === 'size' ? `<div class="seg seg--fill tk__sz" role="radiogroup" aria-label="${esc(S('app.oneclick.size', 'Size per leg'))}" style="--n:${SIZES.length}">${SIZES.map((x) => `<button type="button" data-btn="seg" role="radio" aria-checked="${x === sz}" data-sz="${x}">${kmoney(x)}</button>`).join('')}</div>` : ''}
@@ -585,10 +585,10 @@
       ${p && !gap ? '' : `<div class="tk__collect"><span class="t-ui" data-tk="usdl">${esc(p && p.delayed && p.as_of ? S('calc.per_h_asof', 'Gap at {time} UTC', { time: clock(p.as_of).replace(' UTC', '') }) : S('calc.per_h', 'The gap now'))}</span><span class="t-numl ${gap ? gc(perh) : 'c-3'}" data-tk="usd">${gap ? esc(S('calc.per_h_val', '{usd_h} / h', { usd_h: usd(perh) })) : '—'}</span></div>`}
       ${gap ? '' : `<p class="t-small">${esc(p ? S('calc.no_gap', 'No gap on this market right now.') : S('app.empty.loading', 'Reading Hyperliquid and Lighter…'))}</p>`}
 
-      ${gated ? `<div class="tk__gate stack gap-16"><div class="tk__gh">${ic('lock')}<div class="stack gap-8"><span class="t-ui">${esc(gateShort())}</span>
+      ${gated ? `<div class="tk__gate stack gap-16"><div class="tk__gh">${ic('lock')}<div class="stack gap-8"><span class="t-ui">${esc(gateShort())}${fold ? ` <a class="lnk tk__tl" href="/token">${esc(S('app.tier.cta', 'See tiers'))}<span class="ar" aria-hidden="true">→</span></a>` : ''}</span>
           <p class="t-small">${esc(S('app.open.manual', 'Open each leg on its exchange: long on {long_venue}, short on {short_venue}, {size} each.', { long_venue: VN[long], short_venue: VN[short], size: money(sz) }))}</p></div></div>
           <div class="row gap-12 tk__manual">${['hl', 'lt'].map((v) => `<a class="btn btn--secondary" data-btn="secondary" href="${p ? tradeUrl(v, p) : '#'}" target="_blank" rel="noopener" aria-label="${esc(S('app.alerts.link.' + v, v === 'hl' ? 'See it on Hyperliquid' : 'See it on Lighter'))}">${venue(v, 1)}<span>${esc(VN[v])}</span></a>`).join('')}</div>
-          <a class="t-ui lnk${fold ? ' tk__tiers' : ''}" href="/token">${esc(S('app.tier.cta', 'See tiers'))}<span class="ar" aria-hidden="true">→</span></a></div>`
+          <a class="t-ui lnk tk__tlink" href="/token">${esc(S('app.tier.cta', 'See tiers'))}<span class="ar" aria-hidden="true">→</span></a></div>`
         : `<button class="btn btn--primary btn--block" type="button" data-btn="primary" data-tkgo ${p && gap && !o.closed ? '' : 'disabled'}>${esc(S('app2.steps.cta', 'Open both legs'))}</button>
           <div class="tk__note"><span class="t-small">${esc(S('app.trade.fallback', 'If the second leg fails, the first closes right away.'))}</span>${gateOpen() ? hbIn('whale') : ''}</div>`}
 

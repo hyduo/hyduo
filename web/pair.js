@@ -128,7 +128,7 @@
     const tb = $('#tradebar'); if (!tb) return;
     const gap = hasGap(p), v = (p.net / 100) * (+PX.ticketPreset().size_usd || REF);
     const cta = PX.gateOpen() ? S('app2.steps.cta', 'Open both legs') : S('app.tbar.see_ticket', 'See both legs');
-    put(tb, `<div class="tbar__in" data-ctx="row"><div class="tbar__r">${coin(p)}<div class="tbar__t"><span class="t-name">${PX.label(p)}</span><span class="t-num ${gap && !STALE ? (p.hot ? PX.gc(v) : 'c-1') : 'c-3'}">${gap && !STALE ? esc(innerWidth < 400 ? usd(v) + '/h' : S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(v) })) : '—'}</span></div><a class="btn btn--primary" data-btn="primary" href="#tkHost" data-tbgo>${esc(cta)}</a></div></div>`);
+    put(tb, `<div class="tbar__in" data-ctx="row"><div class="tbar__r">${coin(p)}<div class="tbar__t"><span class="t-name">${PX.label(p)}</span><span class="t-num ${gap && !STALE ? (p.hot ? PX.gc(v) : 'c-1') : 'c-3'}">${gap && !STALE ? esc(innerWidth < 400 && usd(v).length > 6 ? usd(v) + '/h' : S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(v) })) : '—'}</span></div><a class="btn btn--primary" data-btn="primary" href="#tkHost" data-tbgo>${esc(cta)}</a></div></div>`);
     tb.hidden = false; document.body.classList.add('has-tb');
     const g = $('[data-tbgo]', tb); if (g && !g.dataset.b) { g.dataset.b = 1; g.addEventListener('click', (e) => { e.preventDefault(); sheet(); }); }
     const ro = tradebar.ro || (tradebar.ro = new ResizeObserver(() => document.body.style.setProperty('--tbh', tb.offsetHeight + 'px'))); ro.observe(tb);
@@ -148,7 +148,7 @@
   function sheet() {
     let d = $('#dlg'); const p = D && (D.pair || D.last); if (!d || !p) return;
     if (!d.open) { const n = d.cloneNode(false); d.replaceWith(n); d = n; }
-    d.innerHTML = `<div class="dlg__p"><div class="dlg__h" data-ctx="card"><h2 class="t-h3" id="dlgT">${PX.label(p)}</h2>${coin(p, 'card')}<button class="btn btn--icon" type="button" data-btn="icon" data-x aria-label="${esc(S('nav.close', 'Close'))}">${PX.ic('close')}</button></div><div class="dlg__b"><div id="tkSheet"></div></div></div>`;
+    d.innerHTML = `<div class="dlg__p"><div class="dlg__h" data-ctx="card"><h2 class="t-h3 dlg__ht" id="dlgT">${coin(p, 'card')}<span>${PX.label(p)}</span></h2><button class="btn btn--icon" type="button" data-btn="icon" data-x aria-label="${esc(S('nav.close', 'Close'))}">${PX.ic('close')}</button></div><div class="dlg__b"><div id="tkSheet"></div></div></div>`;
     d.setAttribute('aria-labelledby', 'dlgT');
     PX.ticket($('#tkSheet'), STALE ? { ...p, net: null } : p, sheetO(p));
     $('[data-x]', d).addEventListener('click', () => d.close());

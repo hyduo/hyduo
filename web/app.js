@@ -609,7 +609,7 @@
   function openSheet(a, p, hours) {
     const from = document.activeElement && document.activeElement.closest ? document.activeElement.closest('tr[data-id],tr[data-key]') : null;
     const fromSel = from ? (from.dataset.id ? `tr[data-id="${from.dataset.id}"]` : `tr[data-key="${CSS.escape(from.dataset.key)}"]`) : null;
-    PXT.show(`<h2 class="t-h3">${lbw(a)}</h2>${coin(a, 'card')}${PX.dex(a)}`, '<div id="tkSheet"></div>' + detailHtml(a, p, hours));
+    PXT.show(`<h2 class="t-h3 dlg__ht">${coin(a, 'card')}<span>${lbw(a)}</span></h2>${PX.dex(a)}`, '<div id="tkSheet"></div>' + detailHtml(a, p, hours));
     const d = $('#dlg');
     if (fromSel) d.addEventListener('close', () => setTimeout(() => { const r = document.querySelector(fromSel); if (r) r.focus(); }, 0), { once: true }); d.setAttribute('aria-label', PX.labelText(a)); const band = $('.dband', d); if (band) band.remove();
     if (!hours) pairData(a.key).then((x) => { if (!x || !d.open) return; if (PCACHE[a.key]) PCACHE[a.key].d = x; const ch = $('.chart', d); if (ch) ch.outerHTML = PX.chartHtml(x.hours || []); });
@@ -629,15 +629,16 @@
   // the sticky trade bar (≤ 1023, above the tab bar): the selected gap — coin, name, $ / h, «Open both legs» opens the sheet
   function tbHide() { const tb = $('#tradebar'); if (tb) tb.hidden = true; }
   let TBL = null; const tbRedraw = () => { const tb = $('#tradebar'); if (TBL && tb && !tb.hidden) tradebar(...TBL); };
-  // under 400 px the bar's figure drops the spaces around «/» («$308,586/h» fits the bar's 101 px)
-  const tbTxt = (t) => (innerWidth < 400 ? t.replace(/\s*\/\s*/, '/') : t);
+  // under 400 px a long figure drops the spaces around «/» («$308,586/h» fits the bar's 101 px); c10: a short one keeps «$3.99 / h», as the
+  // ticket in the sheet over the bar says it (one number, one format on one screen)
+  const tbTxt = (t) => (innerWidth < 400 && t.length > 10 ? t.replace(/\s*\/\s*/, '/') : t);
   function tradebar(a, p, onGo) {
     const tb = $('#tradebar'); if (!tb) return;
     if (wide() || !RAIL[view]) { tb.hidden = true; return; }
     TBL = [a, p, onGo];
     // the bar's $ / h is on the size the ticket shows (its last choice), never on a fixed $10,000 next to a ticket set to $1,000
     const live = a.ended_at == null, net = a.id != null ? alertNet(a) : p.net, v = perH(net, PX.ticketPreset(main() || { size_usd: size(), leverage: 2 }).size_usd), gap = hasGap(net);
-    put(tb, `<div class="tbar__in" data-ctx="row">${coin(a)}<div class="tbar__t"><span class="t-name">${lbw(a)}</span><span class="t-num ${gap ? (live ? PX.gc(v) : 'c-2') : 'c-3'}">${gap ? esc(tbTxt(S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(v) }))) : '—'}</span></div><button class="btn btn--primary" type="button" data-btn="primary" data-tbgo>${esc(S('app2.steps.cta', 'Open both legs'))}</button></div>`);
+    put(tb, `<div class="tbar__in" data-ctx="row">${coin(a)}<div class="tbar__t"><span class="t-name">${lbw(a)}</span><span class="t-num ${gap ? (live ? PX.gc(v) : 'c-2') : 'c-3'}">${gap ? esc(tbTxt(S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(v) }))) : '—'}</span></div><button class="btn btn--primary" type="button" data-btn="primary" data-tbgo>${esc(PX.gateOpen() || tier() === 'whale' ? S('app2.steps.cta', 'Open both legs') : S('app.tbar.see_ticket', 'See both legs'))}</button></div>`);
     tb.hidden = false;
     const g = $('[data-tbgo]', tb);
     g.onclick = onGo || (() => { const cur = pinA() || (AL && AL.find((x) => x.id === selId)) || a; const pp = byKey()[cur.key] || p; openSheet(cur, pp, PCACHE[cur.key] && PCACHE[cur.key].d ? PCACHE[cur.key].d.hours || [] : null); });
@@ -767,7 +768,7 @@
     const pg = PAGES.filter((x) => hit(S(x[1], x[2])) || (q.length > 2 && hit(S(x[3], x[4], { pairs: '' }))));
     const rl = (t) => `<span class="t-label ck__rl" data-req="cmdk-label" data-col="r">${esc(t)}</span>`;
     const items = [], sec = (title, list, row, total) => list.length ? `<div class="ck__sec" role="presentation"><span></span><span class="t-label" data-col="n" data-align="start">${esc(title)}</span><span class="t-nums" aria-hidden="true" data-col="r" data-align="end">${total ?? list.length}</span></div>` + list.map((x) => { items.push(x); return row(x, items.length - 1); }).join('') : '';
-    const html = sec(S('app2.cmdk.section.alerts', 'Open gaps'), al.map((a) => ({ t: 'alert', a })), ({ a }, k) => `<div class="ck__it" id="ck-o${k}" data-ck="${k}" data-row role="option">${coin(a)}<span class="stack gap-12" data-col="n"><span class="row gap-12"><span class="t-name">${hi(name(a))}</span>${legs(a.long)}</span><span class="t-small">${esc(innerWidth < 768 ? nb(pct(alertNet(a)) + ' / h') + '\u00a0·\u00a0' + S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(alertUsd(a)) }) : S('app2.cmdk.alert_line', 'gap {net}% / h · {usd_h} / h on {size} a leg', { net: pct(alertNet(a)).replace('%', ''), usd_h: usd(alertUsd(a)), size: sizeTxt() }).replace(/—%/g, '—').replace(/^\p{Ll}/u, (c) => c.toUpperCase()))}</span></span>${rl(S('app2.cmdk.key.open', 'Open'))}</div>`, alAll.length)
+    const html = sec(S('app2.cmdk.section.alerts', 'Open gaps'), al.map((a) => ({ t: 'alert', a })), ({ a }, k) => `<div class="ck__it" id="ck-o${k}" data-ck="${k}" data-row role="option">${coin(a)}<span class="stack gap-12" data-col="n"><span class="row gap-12"><span class="t-name">${hi(name(a))}</span>${PX.dex(byKey()[a.key] || a)}${legs(a.long)}</span><span class="t-small">${esc(innerWidth < 768 ? nb(pct(alertNet(a)) + ' / h') + '\u00a0·\u00a0' + S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(alertUsd(a)) }) : S('app2.cmdk.alert_line', 'gap {net}% / h · {usd_h} / h on {size} a leg', { net: pct(alertNet(a)).replace('%', ''), usd_h: usd(alertUsd(a)), size: sizeTxt() }).replace(/—%/g, '—').replace(/^\p{Ll}/u, (c) => c.toUpperCase()))}</span></span>${rl(S('app2.cmdk.key.open', 'Open'))}</div>`, alAll.length)
       + sec(S('app2.cmdk.section.pairs', 'Markets'), pr.map((p) => ({ t: 'pair', p })), ({ p }, k) => `<div class="ck__it" id="ck-o${k}" data-ck="${k}" data-row role="option">${coin(p)}<span class="stack gap-12" data-col="n"><span class="row gap-12"><span class="t-name">${hi(name(p))}</span>${PX.dex(p)}</span>${innerWidth < 768 ? (hasGap(p.net) ? legs(p.long) : '') : `<span class="t-small">${esc(S('app2.cmdk.pair_line', 'Hyperliquid {hl_rate}% / h · Lighter {lt_rate}% / h', { hl_rate: pct(p.hl.f).replace('%', ''), lt_rate: pct(p.lt.f).replace('%', '') }).replace(/—%/g, '—'))}</span>`}</span>${rl(S('app2.cmdk.key.open', 'Open'))}</div>`)
       + sec(S('app2.cmdk.section.pages', 'Pages'), pg.map((x) => ({ t: 'page', x })), ({ x }, k) => `<div class="ck__it" id="ck-o${k}" data-ck="${k}" data-row role="option">${x[0] === 'token' ? PX.tokenIcon() : `<span class="ck__pg">${ic(x[5])}</span>`}<span class="stack gap-12" data-col="n"><span class="t-name">${hi(S(x[1], x[2]))}</span><span class="t-small">${esc(x[0] === 'alerts' && !signedIn() ? S('app2.cmdk.page.alerts_public', 'Open public gaps') : S(x[3], x[4], { pairs: ST && ST.counts.pairs > 0 ? ST.counts.pairs : lastPairs || '' }))}</span></span>${rl(S('app2.cmdk.page_tag', 'Page'))}</div>`);
     CK.items = items;

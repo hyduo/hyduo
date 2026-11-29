@@ -494,7 +494,8 @@ tr.is-link:focus-visible{outline-offset:-2px}
 /* the Whale gate's venue links: icon and name always inside the button. Side by side while both fit at their natural width,
    one under the other (full width) when they do not */
 .tk__manual{display:flex;flex-wrap:wrap}
-.tk__manual > .btn{flex:1 1 0;width:auto;min-width:max-content}
+/* c10: half the row each (two equal buttons) or the whole row each (one under the other): never two unequal widths side by side */
+.tk__manual > .btn{flex:1 1 calc(50% - 8px);width:auto;min-width:max-content}
 /* 1024–1439: the ticket is not next to the board (the rail would stand under the whole column), so the trade bar carries the selected
    market at the bottom of the window (no tab bar here) and opens the sheet; the page keeps the bar's 80 px free at its end */
 @media (min-width:1024px) and (max-width:1439px){
@@ -653,4 +654,18 @@ tr.is-link:focus-visible{outline-offset:-2px}
 @media (min-width:1024px){
   body[data-page="app"] .toasts{--tw:min(100%, calc(var(--maxw) + 2 * var(--m)));left:calc((100% - var(--tw)) / 2 + var(--m));right:auto;
     width:calc((var(--tw) - 2 * var(--m) - (var(--cols) - 1) * var(--g)) / var(--cols) * 2 + var(--g))}
+}
+/* c10 (r7, Главный): Same side says its words «23/24 h» beside the bar at every width ≥ 768, not only on a board of 900+ (the /app board
+   next to the rail is 752). Under 900 the column is 8 + bar 48 (the phone's bar) + 8 + 59 + 16 = 139 and Fees covered 116 (its head is
+   106 px of ink): the market keeps 297–313 px, «XYZ100:NVDA» + PARA + side tags need 294 (12 px sides) / 306 (24); Gap / h keeps 184.
+   A board under 736 (768–799) has no room for both: the words stay, the bar steps out (the row's accessible name and tip say the same) */
+@media (min-width:768px){
+  .stcell{flex-wrap:nowrap}
+  .stcell > .stw{display:inline;white-space:nowrap}
+  @container (min-width:736px) and (max-width:899px){
+    #alT col.w-st{width:139px}
+    #alT col.w-pb{width:116px}
+    .stcell > .steady{width:48px}
+  }
+  @container (max-width:735px){.stcell > .steady{display:none}}
 }

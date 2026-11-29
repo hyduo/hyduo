@@ -624,8 +624,6 @@ a:hover > .ar--back{transform:translateX(-4px)}
 /* the cabinet's Details carries copies of the max-leverage line, the fallback note and the Whale lock's how-to (core.js c9): hidden
    everywhere but the ≥ 1440 rail, which hides the originals instead */
 .tk__morein > .tk__maxl,.tk__morein > .tk__manl,.tk__morein > .tk__note--more{display:none}
-/* h7: «See tiers» in the cabinet's Whale lock shows only in the ≥ 1440 rail (the sheet keeps its lock as it was) */
-body[data-page="app"] .tk__gate .tk__tiers{display:none}
 /* ≥ 1440 the cabinet rail holds the whole ticket in a 900 px window (rail = 100vh − 120 = 780): an 8 px rhythm, 16 px wherever a
    button meets text (gate rule 8), the secondary lines in Details, the Whale lock one block (its two venue buttons are in the detail
    next to the board at this width) */
@@ -638,20 +636,33 @@ body[data-page="app"] .tk__gate .tk__tiers{display:none}
   body[data-page="app"] .rail .tk__levh > .t-small,body[data-page="app"] .rail .tk > .tk__note{display:none}
   body[data-page="app"] .rail .tk__morein > .tk__maxl,body[data-page="app"] .rail .tk__morein > .tk__manl{display:block}
   body[data-page="app"] .rail .tk__morein > .tk__note--more{display:flex;margin-top:0}
-  body[data-page="app"] .rail .tk__gate{gap:8px;padding:8px 16px}
   body[data-page="app"] .rail .tk__gate .tk__gh p{display:none}
-  body[data-page="app"] .rail .tk__gate .tk__tiers{display:inline-flex}
-  /* h7: the Whale lock keeps its two venue buttons and «See tiers» in the rail; the room comes from the calculator above it (locked
-     ticket only): the four size chips in one row (short fixed figures, 8 px sides), «Leverage» beside its steps, the well on 8 / 16;
-     the venue buttons sit 16 under the lock line (8-button), «See tiers» 8 under them (its 44 px box keeps the ink 16+ away) */
-  body[data-page="app"] .rail .tk__gate > .tk__manual{margin-top:8px}
-  body[data-page="app"] .rail .tk:has(> .tk__gate) .tk__well{padding-bottom:8px;row-gap:16px}
+  /* c10 (supersedes h7): the Whale lock keeps its actions in the rail (r7 blocker): the lock line is the boxed part with «See tiers →» at its
+     end, the two exchange buttons stand 16 under it at the ticket's width (mark + name, sized to their words: two equal ones do not fit 256 px) */
+  body[data-page="app"] .rail .tk__gate{gap:16px;padding:0;background:none;box-shadow:none}
+  body[data-page="app"] .rail .tk__gate > .tk__gh{padding:8px 16px;background:var(--ink-1);box-shadow:inset 2px 0 0 var(--acc)}
+  body[data-page="app"] .rail .tk__gate .tk__gh .t-ui{text-wrap:wrap}
+  body[data-page="app"] .rail .tk__tl{display:inline;white-space:nowrap}
+  body[data-page="app"] .rail .tk__gate > .tk__tlink{display:none}
+  body[data-page="app"] .rail .tk__gate .tk__manual{display:flex;flex-wrap:nowrap;column-gap:8px}
+  body[data-page="app"] .rail .tk__gate .tk__manual > .btn{flex:1 1 auto;min-width:max-content;padding-inline:12px}
+  /* the room for it, in the locked ticket only (the Whale ticket stays as it was): the size chips in one row (as the leverage steps),
+     «Leverage» and «Margin per leg» beside their controls, a 16 px rhythm in the well — By size and By margin both fit the 780 px rail */
   body[data-page="app"] .rail .tk:has(> .tk__gate) .tk__sz.seg--fill{grid-template-columns:repeat(var(--n,4),minmax(0,1fr));gap:4px;padding:4px;background:var(--ink-3)}
-  body[data-page="app"] .rail .tk:has(> .tk__gate) .tk__sz.seg--fill > button{padding-inline:8px}
   body[data-page="app"] .rail .tk:has(> .tk__gate) .tk__sz.seg--fill > button:not([aria-checked="true"]){background:none}
-  body[data-page="app"] .rail .tk:has(> .tk__gate) .tk__lev{flex-direction:row;align-items:center}
+  body[data-page="app"] .rail .tk:has(> .tk__gate) .tk__lev{flex-direction:row;align-items:center;column-gap:16px}
+  body[data-page="app"] .rail .tk:has(> .tk__gate) .tk__lev > .tk__levh{flex:none}
   body[data-page="app"] .rail .tk:has(> .tk__gate) .tk__lev > .seg{flex:1 1 auto;min-width:0}
+  body[data-page="app"] .rail .tk:has(> .tk__gate) .tk__well{row-gap:16px}
+  body[data-page="app"] .rail .tk:has(> .tk__gate) .tk__well > .grp{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:8px;row-gap:8px}
+  body[data-page="app"] .rail .tk:has(> .tk__gate) .tk__well > .grp > .hint{grid-column:1 / -1}
+  /* c10 (r7 S8): By margin in an open ticket was 785 px in the 780 rail — its well on the 16 px rhythm (By size unchanged) */
+  body[data-page="app"] .rail .tk__well:has(> .grp){row-gap:16px}
 }
+/* c10: the venue's mark and its name never part (320: «↗ LONG [mark]» / «Lighter» in the trade progress and its result) */
+.legp__vn{flex-wrap:nowrap;white-space:nowrap}
+/* c10: the tier link that ends the lock line lives only in the ≥ 1440 rail (core.js) */
+.tk__tl{display:none}
 /* c9 board: 768–819 Live gaps' market column is 280 px and «XYZ100:NVDA» + the widest chip (PARA) + side tags need 234 of its 220:
    Fees covered gives 20 px back (its head «FEES COVERED» is 106 px of ink, 108 left inside; 10 px from the gap figures, ≥ 8). All markets
    768–799 needs 253 (name, hot dot, chip, tags) of 236: the two rate columns give 10 px each («−9.9999%» is 72 px of ink, 82 left) */
@@ -660,3 +671,13 @@ body[data-page="app"] .tk__gate .tk__tiers{display:none}
 /* 320–359: the name keeps its line (108 px of room for 109) and chip + side tags fit the second line inside the cell (4 px steps, as the
    name line already has there) */
 @media (max-width:359px){:is(#alT,#pT) .mkt{gap:8px}:is(#alT,#pT) .nm__l2,:is(#alT,#pT) .nm__l2 .legs{column-gap:4px}}
+/* c10: the two exchange links of a window (gate, sign-in note, manual): two equal halves of the row, or one under the other at full width */
+.acts--duo > .btn{flex:1 1 calc(50% - 8px);min-width:max-content}
+/* c10: ≤ 1023 a toast stands above the bars at the window's end, never over «Open both legs»: tab bar 64 + trade bar 80 + 16 on /app,
+   the trade bar alone (80 + 16) at 1024–1439 */
+@media (max-width:1023px){body[data-page="app"].has-tb .toasts{bottom:calc(160px + env(safe-area-inset-bottom))}}
+@media (min-width:1024px) and (max-width:1439px){body[data-page="app"].has-tb .toasts{bottom:calc(96px + env(safe-area-inset-bottom))}}
+/* c10 (r7 S6): a sheet's head reads coin → name, like every other window; the coin sits inside the heading, so the heading keeps the
+   column line on phones (the full-width sheet is a band: its heading starts on a column) */
+.dlg__h > h2.dlg__ht{display:flex;align-items:center;gap:12px}
+.dlg__h > h2.dlg__ht > span:last-child{min-width:0}
