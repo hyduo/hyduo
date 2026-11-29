@@ -39,12 +39,14 @@ const reason = (venue, code, text) => ({ venue, code, text: text || CODES[code] 
 const errOut = (e) => ({ code: (e && e.code) || 'rejected', venue: e && e.venue, reason: (e && e.message) || String(e), detail: e && e.detail });
 
 // ---- setup / status ----
-export async function setup({ wallet, plan = false } = {}) {
+// u1-keys: `markets` = the Lighter market ids the fresh Lighter key is limited to (the page passes the market being opened first, then the
+// markets of the person's Hyduo positions); `days` = the expiry of both keys (default 30, at most 180)
+export async function setup({ wallet, plan = false, markets, days } = {}) {
   const addr = lc(wallet && wallet.address);
   if (S.addr && S.addr !== addr) { HL.reset(); LT.reset(); }
   S.addr = addr;
-  const hl = await HL.setup({ wallet, plan }).catch((e) => ({ venue: 'hl', ready: false, ...errOut(e) }));
-  const lt = await LT.setup({ wallet, plan }).catch((e) => ({ venue: 'lt', ready: false, ...errOut(e) }));
+  const hl = await HL.setup({ wallet, plan, days }).catch((e) => ({ venue: 'hl', ready: false, ...errOut(e) }));
+  const lt = await LT.setup({ wallet, plan, markets, days }).catch((e) => ({ venue: 'lt', ready: false, ...errOut(e) }));
   return { ready: !!(hl.ready && lt.ready), hl, lt, asks: [...(hl.asks || []), ...(lt.asks || [])] };
 }
 export async function status(address) {
@@ -59,6 +61,36 @@ export function signOut() { S.addr = null; HL.reset(); LT.reset(); }
 // The approvals stay on the exchanges until the user revokes them there (an unused agent cannot do anything without its key).
 export async function forgetKeys(address) { await Promise.all([HL.forget(address), LT.forget(address)]); signOut(); return { ok: true }; }
 
+// ---- u1-keys: the keys' limits (Settings) and the one-signature changes. Nothing here sends an order. ----
+// → {hl: {ready, validUntil (ms) | null, expired}, lt: {ready, markets, validUntil (s), expired, none, src} | {ready, unknown}}
+export async function limits(address) {
+  const addr = lc(address || S.addr); if (!addr) return null;
+  let st = null;
+  if (HL.state().addr !== addr || LT.state().addr !== addr || !HL.state().ready || !LT.state().ready) st = await status(addr);
+  const lt = LT.state().ready ? await LT.limits({ fresh: true }).catch(() => null) : null, hu = HL.state().ready ? HL.state().validUntil : (st && st.hl && st.hl.validUntil) || null;
+  return { hl: { ready: !!HL.state().ready, validUntil: hu || null, expired: !!(hu && hu <= Date.now()), expiry: !!(HL.expiryOn && HL.expiryOn()) },   // expiry = hl.js HL_EXPIRY
+    lt: lt ? { ready: true, ...lt } : { ready: !!LT.state().ready, unknown: !!LT.state().ready } };
+}
+const keyJob = async (addr, fn) => {
+  if (S.busy) return { ok: false, code: 'busy', reason: CODES.busy };
+  S.busy = true;
+  try { if (HL.state().addr !== addr || LT.state().addr !== addr) await status(addr); return { ok: true, ...(await fn()) }; }
+  catch (e) { return { ok: false, ...errOut(e) }; }
+  finally { S.busy = false; }
+};
+// Settings «Extend»: venue 'lt' = the same markets, a new expiry (one personal_sign); 'hl' = a fresh agent with a new expiry (one
+// eth_signTypedData_v4; the old agent is replaced by name). `held` = the Lighter market ids of the person's Hyduo positions (page).
+export async function extendKeys({ wallet, venue, days, held = [], plan = false } = {}) {
+  const addr = lc(wallet && wallet.address);
+  if (venue === 'hl' && !(HL.expiryOn && HL.expiryOn())) return { ok: false, code: 'not-allowed', venue: 'hl', reason: 'the Hyperliquid key has no expiry to extend' };   // HL_EXPIRY off
+  return keyJob(addr, () => (venue === 'hl' ? HL.setup({ wallet, days, renew: true, plan }) : LT.extend({ wallet, days, held, plan })));
+}
+// preflight said 'market-not-allowed': add this Lighter market to the key's whitelist (one personal_sign), the expiry kept
+export async function allowMarket({ wallet, id, plan = false } = {}) {
+  const addr = lc(wallet && wallet.address);
+  return keyJob(addr, () => LT.allow({ wallet, id, plan }));
+}
+
 // ---- preflight ----
 export async function preflight(pair, preset, { address } = {}) {
   const reasons = [], warnings = [], addr = lc(address || S.addr);
@@ -66,9 +98,18 @@ export async function preflight(pair, preset, { address } = {}) {
   if (!addr) return { ok: false, reasons: [reason(null, 'setup', 'sign in first')] };
   if (!(usd > 0) || !(lev >= 1)) return { ok: false, reasons: [reason(null, 'format', 'size and leverage must be positive')] };
   if (!pair || !pair.hl || !pair.lt || pair.lt.id == null || (pair.long !== 'hl' && pair.long !== 'lt')) return { ok: false, reasons: [reason(null, 'format', 'pair is incomplete')] };
-  if (HL.state().addr !== addr || !HL.state().ready || LT.state().addr !== addr || !LT.state().ready) await status(addr);
-  if (!HL.state().ready) reasons.push(reason('hl', 'setup', 'Hyperliquid: one-click is not set up (approve the Hyduo agent)'));
+  let st0 = null;
+  if (HL.state().addr !== addr || !HL.state().ready || LT.state().addr !== addr || !LT.state().ready) st0 = await status(addr);
+  // u1-keys: an agent past its valid_until is not «not set up»: it expired, and Settings «Extend» is the way back
+  if (!HL.state().ready) reasons.push(st0 && st0.hl && st0.hl.expired ? reason('hl', 'key-expired', 'Hyperliquid: your Hyduo key expired') : reason('hl', 'setup', 'Hyperliquid: one-click is not set up (approve the Hyduo agent)'));
   if (!LT.state().ready) reasons.push(reason('lt', 'setup', 'Lighter: one-click is not set up (register the trading key)'));
+  // u1-keys: the key limits, before anything is sent — expired (or expiring in the next 10 minutes) or a market outside the Lighter whitelist
+  const hu = HL.state().ready ? HL.state().validUntil : null;
+  if (hu && hu <= Date.now() + 10 * 60e3) reasons.push(reason('hl', 'key-expired', 'Hyperliquid: your Hyduo key expired'));
+  if (LT.state().ready) {
+    const lb = LT.blocks(await LT.limits().catch(() => null), pair.lt.id);
+    if (lb) reasons.push({ ...reason('lt', lb, lb === 'key-expired' ? 'Lighter: your Hyduo key expired' : 'Lighter: your Hyduo key is not allowed to trade this market yet'), market: +pair.lt.id });
+  }
 
   const [a, m] = await Promise.all([HL.asset(pair.hl.name, true).catch((e) => e), LT.marketNow(pair.lt.id).catch((e) => e)]);
   if (a instanceof Error) return { ok: false, reasons: [...reasons, reason('hl', a.code || 'network', 'Hyperliquid: ' + a.message)] };
@@ -222,6 +263,11 @@ export async function closeBoth(pair, { slippage_bps } = {}) {
     const [hp, snap] = await Promise.all([HL.position(S.addr, a.name).catch(() => null), LT.state().index != null ? LT.snapshot(LT.state().index).catch(() => null) : null]);
     const hlU = hp ? toUnits(hp.szi, a.szDecimals) : 0n, ltU = snap ? LT.posUnits(snap, pair.lt.id, +m.size_decimals) : 0n;
     if (!hlU && !ltU) return { ok: true, code: 'no-position', reason: CODES['no-position'] };
+    // u1-keys: a key that may not close its leg here stops BOTH legs before anything is sent (never one leg closed and the other left)
+    const lb = ltU && LT.state().ready ? LT.blocks(await LT.limits().catch(() => null), pair.lt.id, Date.now(), 0) : null;
+    if (lb) return { ok: false, stage: 'preflight', code: lb, venue: 'lt', market: +pair.lt.id, reason: CODES[lb] };
+    const hu = HL.state().validUntil;
+    if (hlU && hu && hu <= Date.now()) return { ok: false, stage: 'preflight', code: 'key-expired', venue: 'hl', reason: CODES['key-expired'] };
     const bps = +slippage_bps || SLIP_BPS;
     const job = async (v) => {
       const u = v === 'hl' ? hlU : ltU; if (!u) return { ok: true, venue: v, closed: '0' };

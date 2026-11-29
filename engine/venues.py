@@ -170,10 +170,14 @@ def hl_taker_pct(u: dict, dex: str) -> float:
 def hl_markets(dex: str, venue: str) -> list[dict]:
     meta, ctxs = hl_post({"type": "metaAndAssetCtxs", **({"dex": dex} if dex else {})})
     out = []
+    delisted: set[str] = set()
     for u, c in zip(meta.get("universe", []), ctxs):
         name = str(u.get("name", ""))
         base = name.split(":", 1)[1] if dex and name.startswith(dex + ":") else name
-        if u.get("isDelisted") or not _NAME.match(base):
+        if u.get("isDelisted"):                      # u1-guard: remembered for the settle guard (settle.py), still never a market
+            delisted.add(name)
+            continue
+        if not _NAME.match(base):
             continue
         fr, px = _f(c.get("funding")), _f(c.get("markPx"))
         if fr is None or not px or px <= 0:
@@ -185,7 +189,17 @@ def hl_markets(dex: str, venue: str) -> list[dict]:
         out.append({"venue": "hl", "dex": dex, "dex_name": venue, "name": name, "base": base, "f": pct, "px": px, "oi": oi,
                     "vol": _f(c.get("dayNtlVlm")) or 0.0, "taker": hl_taker_pct(u, dex), "maxlev": int(u.get("maxLeverage") or 0),
                     "growth": hl_taker_pct(u, dex) < HL_TAKER_PCT * 0.5 if dex else False})
+    HL_DELISTED[dex] = delisted                     # this dex's universe[].isDelisted names, from the same read (no extra call)
     return out
+
+
+# u1-guard (29.11): universe[].isDelisted (bool, optional; HL docs «Info endpoint / Perpetuals», real answer 29.11: xyz:URANIUM, xyz:DXY, ...)
+# per dex, as of that dex's last good metaAndAssetCtxs read. HL keeps a delisted market in its universe; HIP-3 haltTrading settles at mark.
+HL_DELISTED: dict[str, set] = {}
+
+
+def hl_delisted() -> set:
+    return set().union(*HL_DELISTED.values()) if HL_DELISTED else set()
 
 
 def hl_history(coin: str, start_ms: int) -> list[tuple[int, float]]:
@@ -203,14 +217,22 @@ def hl_history(coin: str, start_ms: int) -> list[tuple[int, float]]:
 # ---- Lighter ---------------------------------------------------------------------------------------------------------------------------
 
 def lt_details() -> dict:
-    """{SYMBOL: {id, active, mult, taker, px, oi, vol}} from orderBookDetails (perps only)."""
+    """{SYMBOL: {id, active, status, ro, end_ts, mult, taker, px, oi, vol}} from orderBookDetails (perps only)."""
     d = lt_get("/orderBookDetails?filter=perp")
     out = {}
     for o in d.get("order_book_details") or []:
         sym = str(o.get("symbol", ""))
         if not _NAME.match(sym) or o.get("market_type", "perp") != "perp":
             continue
+        if sym in out and out[sym]["active"] and o.get("status") != "active":
+            continue                                 # u1-guard: one symbol twice (ASELS 29.11: active 10635 + inactive 8286), the active one wins
+        mc = o.get("market_config") if isinstance(o.get("market_config"), dict) else {}
         out[sym] = {"id": int(o["market_id"]), "active": o.get("status") == "active" and not o.get("is_frozen"),
+                    # u1-guard: the delisting / settlement state (OpenAPI docs.lighter.xyz/api/orders/orderbookdetails.md, checked 29.11):
+                    # status inactive|active|in-settlement|waiting-for-settlement|settled; end_timestamp Unix ms (0 = none);
+                    # market_config.force_reduce_only (true on OURA 29.11, a day before its announced delisting)
+                    "status": str(o.get("status") or ""), "ro": bool(mc.get("force_reduce_only")),
+                    "end_ts": (e / 1000 if (e := _f(o.get("end_timestamp"))) and e > 0 else None),
                     "mult": int(o.get("funding_premium_multiplier") or 100), "px": _f(o.get("mark_price")),
                     "oi": _f(o.get("open_interest_usd")) or 0.0, "vol": _f(o.get("daily_quote_token_volume")) or 0.0,
                     "maxlev": round(10000 / imf) if (imf := _f(o.get("min_initial_margin_fraction"))) else 0}

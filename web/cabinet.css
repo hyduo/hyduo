@@ -623,6 +623,13 @@ tr.is-link:focus-visible{outline-offset:-2px}
 /* phones: a deployer chip and the delay badge never share the name line with a long name — the badge goes (the banner, the tip and the
    card's accessible name say it) */
 @media (max-width:767px){.tbl .mkt:has(.dex) .nm__l2 > .dly{display:none}}
+/* u1-guard: from 768 too, a row with a
+   deployer chip or a settle chip drops its delay badge (the banner and the row's accessible name say it), so the row stays one line */
+@media (min-width:768px){.tbl .mkt:has(.dex) .nm__l2 > .dly{display:none}}
+.tbl .mkt:has(.stl) .nm__l2 > .dly{display:none}
+/* a settle chip replaces the legs (core.js settleChip row): the chip and the deployer chip never wrap the second line */
+.tbl .nm__l2:has(.stl){flex-wrap:nowrap}
+@media (max-width:359px){.tbl .nm__l2:has(.stl) > .dex{display:none}}   /* 320: «Close-only» beside a deployer chip was 5 px past the cell */
 /* 320–359: name · deployer chip · hot dot keep one line (4 px apart); «Ended · gap flipped» ends inside the market cell */
 @media (max-width:359px){.tbl .nm > .row:first-child{column-gap:4px}.tbl .nm{min-width:0}.tbl .nm__l2{min-width:0;max-width:100%;overflow:hidden}.tbl .nm__l2 > .t-small{overflow:hidden;text-overflow:ellipsis}}
 /* the detail's metrics: a lone metric of a pair takes the pair's full width (no half row with a half rule) */

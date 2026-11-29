@@ -38,6 +38,12 @@ export const CODES = Object.freeze({
   'unwind-failed': 'the second leg did not open and closing the first did not complete: one leg is OPEN',
   'partial': 'the legs filled different sizes; the excess was closed',
   'no-position': 'nothing to close',
+  // u1-keys: the key limits (Lighter setApiKeyRestrictions errors 71001–71003, docs integration-guides/api-keys; a Hyperliquid agent's valid_until)
+  'key-expired': 'the trading key expired: extend it in Settings',
+  'market-not-allowed': 'the trading key is not allowed to trade this market yet',
+  'not-allowed': 'the trading key is not allowed to do this',
+  'markets-unknown': "the expired key's market list can't be read in this browser: extend it from the market you trade",
+  'too-many-markets': 'the Lighter key already names 16 markets, each with an open position here',
 });
 
 export const fail = (code, msg, extra) => Object.assign(new Error(msg || CODES[code] || code), { code, ...extra });
@@ -112,9 +118,10 @@ async function wrapKey(d) {
 }
 export const randomHex = (n = 32) => '0x' + Array.from(crypto.getRandomValues(new Uint8Array(n)), (x) => x.toString(16).padStart(2, '0')).join('');
 // read (create = false never makes one) or create the secret. → hex string or null
-export async function secret(kind, addr, create = false, fresh = false) {
+// u1-keys: `value` (with create + fresh) stores that secret instead of a new random one: hl.js puts an agent key back after a failed «Extend»
+export async function secret(kind, addr, create = false, fresh = false, value = null) {
   const id = kind + ':' + lc(addr), aad = new TextEncoder().encode(id);
-  if (!hasIDB()) { KEEP = 'session'; if ((fresh || !MEM.has(id)) && create) MEM.set(id, randomHex()); return MEM.get(id) || null; }
+  if (!hasIDB()) { KEEP = 'session'; if ((fresh || !MEM.has(id)) && create) MEM.set(id, value || randomHex()); return MEM.get(id) || null; }
   let d = null;
   try {
     d = await dbOpen();
@@ -127,13 +134,13 @@ export async function secret(kind, addr, create = false, fresh = false) {
       }
     }
     if (!create) { KEEP = 'stored'; return null; }
-    const s = randomHex(), iv = crypto.getRandomValues(new Uint8Array(12));
+    const s = value || randomHex(), iv = crypto.getRandomValues(new Uint8Array(12));
     const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad }, k, new TextEncoder().encode(s));
     await dbDo(d, 'keys', 'readwrite', (x) => x.put({ iv, ct }, id));
     KEEP = 'stored'; return s;
   } catch {
     KEEP = 'session';
-    if ((fresh || !MEM.has(id)) && create) MEM.set(id, randomHex());
+    if ((fresh || !MEM.has(id)) && create) MEM.set(id, value || randomHex());
     return MEM.get(id) || null;
   } finally { if (d) d.close(); }
 }
@@ -143,3 +150,17 @@ export async function forgetSecret(kind, addr) {
   try { const d = await dbOpen(); await dbDo(d, 'keys', 'readwrite', (s) => s.delete(id)); d.close(); } catch { /* nothing stored */ }
 }
 export const keep = () => KEEP;   // 'stored' | 'session' | null
+
+// ---- u1-keys: the key limits this browser set, per (kind, address). Public facts (market ids, expiry), not secrets: localStorage, memory
+// when it is missing (Node, a blocked store). The exchange's own answer wins when it can be read; this is the fallback and the replay guard. ----
+const NOTES = new Map();
+const noteKey = (kind, addr) => 'hyduo.oc.' + kind + ':' + lc(addr);
+export function note(kind, addr, val) {
+  const k = noteKey(kind, addr);
+  if (val === undefined) { try { const s = globalThis.localStorage && globalThis.localStorage.getItem(k); if (s) return JSON.parse(s); } catch { /* none */ } return NOTES.get(k) || null; }
+  if (val === null) NOTES.delete(k); else NOTES.set(k, val);
+  try { if (globalThis.localStorage) { if (val === null) globalThis.localStorage.removeItem(k); else globalThis.localStorage.setItem(k, JSON.stringify(val)); } } catch { /* memory only */ }
+  return val;
+}
+export const DAY_S = 86400;
+export const KEY_DAYS = 30, KEY_DAYS_MAX = 180;   // the default and the limit of both venues (Lighter: valid_until ≤ 180 days; Hyperliquid: agent valid_until ≤ 180 days)

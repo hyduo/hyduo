@@ -41,6 +41,7 @@ import auth  # noqa: E402
 import engine as E  # noqa: E402
 import positions as POS  # noqa: E402
 import presets as PR  # noqa: E402
+import settle as SETTLE  # noqa: E402
 import store  # noqa: E402
 import tg  # noqa: E402
 import tokengate as TG  # noqa: E402
@@ -60,6 +61,7 @@ _KEY = re.compile(r"^[A-Za-z0-9_]{1,40}--[A-Za-z0-9]{1,24}$")
 async def lifespan(_app):
     store.db()
     ENG.after_cycle.append(watch.step)
+    ENG.after_cycle.append(lambda _ps, t: SETTLE.step(list(ENG.last_known.values()), t))   # u1-guard Telegram: 24 h / 1 h / one leg left
     ENG.start()
     watch.start_tiers()
     tg.start(lambda a: (PR.main_of(a) or {}).get("name"), watch.tier, watch.value_usd)
@@ -87,7 +89,8 @@ def _pair_public(p: dict, stab: dict | None) -> dict:
             "long": p["long"], "short": p["short"], "net": _r(p["net"], 7), "fees_pct": _r(p["fees_pct"], 5), "payback_h": _r(p["payback_h"], 2),
             "liquid": E.Engine.eligible(p), "hot": E.Engine.hot(p),
             "fresh": bool(p.get("fresh", True)), "read_at": _r(p.get("read_at"), 1),     # both legs read in the last cycle / when
-            "stab": {k: v for k, v in (stab or {}).items() if k in ("hours", "held")} if stab is not None else None}   # no 24 h "paid" sum
+            "stab": {k: v for k, v in (stab or {}).items() if k in ("hours", "held")} if stab is not None else None,   # no 24 h "paid" sum
+            "settle": p.get("settle")}                                   # u1-guard: {venue, kind, at, source, state} or null (settle.py)
 
 
 def _alert_public(a: dict, now: float) -> dict:

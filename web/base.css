@@ -257,6 +257,13 @@ a.mkt{min-height:44px}
 .fig--start{align-items:flex-start}
 .legs{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
 .legs .vm{width:20px;height:20px}
+/* u1-guard: the delist / settle chip (core.js settleChip): warn; the head chip wraps its words (never truncated), the row chip is short and one line */
+.stl{display:inline-flex;align-items:center;min-width:0;max-width:100%;padding:4px 8px;border-radius:2px;box-shadow:inset 0 0 0 1px var(--warn);color:var(--warn);
+  font-family:var(--mono);font-weight:500;font-size:var(--fs-label);line-height:1.3;letter-spacing:.08em;text-transform:uppercase;cursor:help}
+.stl > span{min-width:0;overflow-wrap:anywhere}
+.stl--row > span{white-space:nowrap}
+.stl--row{padding:0 4px;flex:none}
+.stl--dn{color:var(--dn);box-shadow:inset 0 0 0 1px var(--dn)}
 .dex{display:inline-flex;align-items:center;padding:0 4px;border-radius:2px;box-shadow:inset 0 0 0 1px var(--line-2);
   font-family:var(--mono);font-weight:500;font-size:var(--fs-label);line-height:1.3;letter-spacing:.08em;text-transform:uppercase;color:var(--t-2)}
 

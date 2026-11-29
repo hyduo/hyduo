@@ -24,11 +24,52 @@
     if (!e) return S('app.errors.generic', 'Something went wrong. Try again.');
     if (e.code === 'user-rejected') return S('app.errors.wallet_rejected', 'Signature declined in your wallet.');
     if (e.code === 'margin') return S('app.errors.margin', 'Not enough margin on {venue}. Deposit, or lower the size or raise leverage.', { venue: vname(e.venue) });
-    if (e.code === 'setup') return S('app.errors.keys_setup', 'Turn on one click first: approve a trading key on each exchange. It takes two signatures.');
+    if (e.code === 'setup') return S('app.errors.keys_setup', "Turn on one click first: approve a trading key on each exchange and set the Lighter key's limits. Three signatures.");   // u1-keys: + the Lighter limits signature
     if (e.code === 'key') return S('app.errors.keys_missing', "One-click keys aren't in this browser any more. Approve new ones to trade from here.");
+    if (e.code === 'key-expired' || e.code === 'market-not-allowed') return keyText(e, null);   // u1-keys
+    if (e.code === 'markets-unknown') return S('app.keys.markets_unknown', "This browser can't read your expired Lighter key's markets. Open the market you trade and extend the key there.");
+    if (e.code === 'too-many-markets') return S('app.keys.too_many', 'Your Lighter key already names 16 markets, each with an open position. Close one of them to allow this market.');
     const base = (OC && OC.CODES && OC.CODES[e.code]) || e.reason || e.message || e.code;
     return (e.venue ? vname(e.venue) + ': ' : '') + base + (e.detail && typeof e.detail === 'string' && !base.includes(e.detail) ? ' (' + e.detail + ')' : '');
   };
+
+  // ---- u1-keys: the keys' limits in words, and the one-signature fixes («Allow this market», «Extend» in Settings) ----------------------
+  const dateOf = (ms) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  // the Lighter markets the fresh key is limited to: the market being opened first, then the markets of the person's Hyduo positions
+  const held = () => { try { return ((ctx && ctx.held && ctx.held()) || []).map(Number).filter((x) => Number.isSafeInteger(x)); } catch { return []; } };
+  const scope = (p) => [...new Set([p ? ltId(p) : null, ...held()].filter((x) => x != null))];
+  function keyText(r, p) {
+    if (r.code === 'key-expired') return S('app.keys.expired', 'Your {venue} key expired. Extend it in Settings.', { venue: vname(r.venue) });
+    return p ? S('app.keys.not_allowed', "Your Lighter key can't trade {market} yet. Allow it with one signature.", { market: PX.labelText(p) })
+      : S('app.keys.not_allowed_here', "Your Lighter key can't trade this market yet.");
+  }
+  const isKey = (r) => r && (r.code === 'key-expired' || r.code === 'market-not-allowed');
+  function keyActs(rs) {
+    const ex = rs.some((r) => r.code === 'key-expired'), na = rs.find((r) => r.code === 'market-not-allowed' && r.market != null);
+    if (!ex && !na) return '';
+    // an expired key gets «Extend key» right here (one signature, this market in hand) next to Settings; «Allow this market» also renews it
+    const exv = !na && rs.find((r) => r.code === 'key-expired' && r.venue === 'lt');
+    return `<div class="acts">${na ? `<button class="btn btn--secondary" type="button" data-btn="secondary" data-allow="${+na.market}">${esc(S('app.keys.allow', 'Allow this market'))}</button>` : ''}${exv ? `<button class="btn btn--secondary" type="button" data-btn="secondary" data-renew="lt">${esc(S('app.keys.renew', 'Extend key'))}</button>` : ''}${ex ? `<a class="btn btn--secondary" data-btn="secondary" href="/app/settings" data-view="settings">${esc(S('app.keys.extend_cta', 'Open Settings'))}</a>` : ''}</div><p class="t-small" id="kaMsg" role="status"></p>`;
+  }
+  // «Allow this market» / «Renew key»: one wallet signature (oneclick allowMarket / extendKeys → Lighter setApiKeyRestrictions, or a new
+  // Hyperliquid agent when HL_EXPIRY is on), no order; then `again()` redraws (the same window, preflight re-run)
+  function bindKeyActs(again, ids) {   // ids: the Lighter markets in hand (the pair's first) for a renew whose list can't be read
+    const d = $('#dlg'), a = $('[data-allow],[data-renew]', d), l = $('a[data-view="settings"]', d);
+    if (l) l.addEventListener('click', () => d.close());
+    if (!a) return;
+    const t0 = a.textContent, renew = a.dataset.renew;
+    a.addEventListener('click', async () => {
+      if (a.disabled) return;
+      a.disabled = true; a.textContent = S('app.signin.waiting', 'Waiting for your wallet…'); lock(true);
+      let r;
+      try { const wallet = await PXW.wallet(), OCm = await load(); r = await exclusive(() => (renew ? OCm.extendKeys({ wallet, venue: renew, held: ids || held() }) : OCm.allowMarket({ wallet, id: +a.dataset.allow }))); }
+      catch (e) { r = { ok: false, code: e.code || 'rejected', reason: e.message }; }
+      lock(false);
+      if (r && r.ok) { if (window.PXA && PXA.toast) PXA.toast(renew ? S('app.keys.renewed', 'Key extended for 30 days.') : S('app.keys.allowed', 'Market allowed for your Lighter key.')); again(); return; }
+      a.disabled = false; a.textContent = t0;
+      const m = $('#kaMsg', d); if (m) { m.textContent = codeText(r); m.className = 't-small c-dn'; }
+    });
+  }
 
   // ---- the window ------------------------------------------------------------------------------------------------------------------
   function show(head, body) {
@@ -80,15 +121,25 @@
         : S('app.errors.wallet_unreachable', "Your wallet didn't answer.");
       show(H(p, title), `${P(why)}${p ? manualLinks(p) : ''}`); return false;
     }
-    const plan = await OCm.setup({ wallet, plan: true });
+    const plan = await OCm.setup({ wallet, plan: true, markets: scope(p) });   // u1-keys: the Lighter key's markets
     const noAcct = [plan.hl, plan.lt].filter((x) => x && x.code === 'no-account');
     const asks = plan.asks || [];
     const need = (v) => asks.some((a) => a.venue === v);
+    // u1-keys: what each key will be limited to (the Lighter limits ask names the markets and the date; the Hyperliquid ask the date)
+    const limLine = (v) => {
+      const l = asks.find((x) => x.venue === v && (v === 'hl' || x.kind === 'limits')); if (!l) return '';
+      // HL_EXPIRY off (oneclick/hl.js): the Hyperliquid agent has no expiry, said as it is
+      if (v === 'hl' && !l.validUntil) return `<p class="t-small">${esc(S('app.settings.keys.hl_noexp', 'Hyperliquid key: no expiry, revoke it any time'))}</p>`;
+      const date = dateOf(v === 'hl' ? l.validUntil : l.validUntil * 1000), n = (l.markets || []).length;
+      return `<p class="t-small">${esc(v === 'hl' ? S('app.setup.limits_hl', 'Expires {date}', { date })
+        : n === 1 ? S('app.setup.limits_lt_one', 'Trades one market only, until {date}', { date }) : n ? S('app.setup.limits_lt', 'Trades {n} markets only, until {date}', { n, date })
+        : S('app.setup.limits_lt_none', 'Expires {date}. The first market you open asks one more signature.', { date }))}</p>`;
+    };
     const block = (v) => {
       const a = asks.find((x) => x.venue === v), done = !need(v) && !noAcct.some((x) => x.venue === v);
       return `<div class="keyb"><div class="row gap-12">${venue(v, 1, '24')}<span class="t-name" style="flex:1">${esc(S('app.setup.key_' + v, v === 'hl' ? 'Hyperliquid key' : 'Lighter key'))}</span><span class="t-small" data-st="${v}">${esc(done ? S('app.setup.status.ok', 'Signed') : '')}</span></div>
         <ul class="rsn"><li><span class="lidot">${dot('')}</span><span class="t-small">${esc(S('app.setup.can', 'Can: place and close orders'))}</span></li><li><span class="lidot">${dot('dn')}</span><span class="t-small">${esc(S('app.setup.cant_' + v, ''))}</span></li></ul>
-        ${a && a.replaces ? `<p class="t-small c-warn">${esc(a.replaces)}</p>` : ''}</div>`;
+        ${v === 'hl' && st.hl && st.hl.expired ? `<p class="t-small c-warn">${esc(S('app.setup.hl_expired', 'Your Hyperliquid key expired. Approve a new one with one signature.'))}</p>` : ''}${limLine(v)}${a && a.replaces ? `<p class="t-small c-warn">${esc(a.replaces)}</p>` : ''}</div>`;
     };
     const noHtml = noAcct.map((x) => `<p class="t-small c-dn">${esc(vname(x.venue))}: ${esc(OCm.CODES['no-account'])} <a class="lnk" href="${x.venue === 'hl' ? 'https://app.hyperliquid.xyz/portfolio' : 'https://app.lighter.xyz/portfolio'}" target="_blank" rel="noopener">${esc(x.venue === 'hl' ? S('app.settings.funds.hl', 'Hyperliquid account') : S('app.settings.funds.lt', 'Lighter account'))}</a></p>`).join('');
     return new Promise((done) => {
@@ -101,10 +152,18 @@
         ok.disabled = true; ok.textContent = S('app.signin.waiting', 'Waiting for your wallet…'); lock(true);
         ['hl', 'lt'].forEach((v) => { const e = $(`#dlg [data-st="${v}"]`); if (e && need(v)) e.textContent = S('app.setup.status.wait', 'Waiting for your signature'); });
         try {
-          const r = await OCm.setup({ wallet });
+          const r = await OCm.setup({ wallet, markets: scope(p) });   // u1-keys
           lock(false);
           ['hl', 'lt'].forEach((v) => { const e = $(`#dlg [data-st="${v}"]`); if (e && r[v]) { e.textContent = r[v].ready ? S('app.setup.status.ok', 'Signed') : codeText(r[v]); e.classList.toggle('c-dn', !r[v].ready); } });
-          if (r.ready) { try { localStorage.setItem('px.oc.ready.' + W.state().address, '1'); } catch { /* private window */ } $('#suMsg').textContent = S('app.setup.done', 'One click is on in this browser.'); if (window.PXA && PXA.toast) PXA.toast(S('app.setup.done', '')); done(true); return; }
+          if (r.ready) {
+            try { localStorage.setItem('px.oc.ready.' + W.state().address, '1'); } catch { /* private window */ }
+            $('#suMsg').textContent = S('app.setup.done', 'One click is on in this browser.');
+            // u1-keys: a clean setup is said once (#suMsg above, as before minus the repeated toast); a key whose limits were not set
+            // (declined or refused) gets one toast, since this window closes now — Settings has «Set Lighter limits»
+            const nolim = r.lt && r.lt.limits && !r.lt.limits.ok;
+            if (nolim && window.PXA && PXA.toast) PXA.toast(S('app.setup.limits_failed', 'Your Lighter key has no limits yet: set them in Settings.'));
+            done(true); return;
+          }
           const bad = [r.hl, r.lt].find((x) => x && !x.ready && x.code);
           $('#suMsg').textContent = codeText(bad); $('#suMsg').className = 't-small c-dn'; ok.disabled = false; ok.textContent = S('app.oneclick.approve', 'Approve in your wallet');
         } catch (e) { lock(false); $('#suMsg').textContent = codeText(e); $('#suMsg').className = 't-small c-dn'; ok.disabled = false; ok.textContent = S('app.oneclick.approve', 'Approve in your wallet'); }
@@ -188,7 +247,7 @@
     const shortOf = ['hl', 'lt'].filter((v) => fm[v] != null && fm[v] < need);
     // c10 (display only — need / shortOf / the button stay as they were): the banner below says every short exchange, so the preflight's own
     // margin line for that exchange is not said a second time; sums in cents when a dollar rounding would hide the shortfall
-    const reasons = (pf.reasons || []).filter((r) => !(r.code === 'margin' && shortOf.includes(r.venue))).map((r) => `<li>${r.venue ? venue(r.venue) : ''}<span class="t-small c-dn">${esc(noVenue(r.text, r.venue, p, pair.hl.name))}</span></li>`).join('');
+    const reasons = (pf.reasons || []).filter((r) => !(r.code === 'margin' && shortOf.includes(r.venue))).map((r) => `<li>${r.venue ? venue(r.venue) : ''}<span class="t-small c-dn">${esc(isKey(r) ? keyText(r, p) : noVenue(r.text, r.venue, p, pair.hl.name))}</span></li>`).join('');   // u1-keys: key reasons in the page's words
     const near = ['hl', 'lt'].some((v) => fm[v] != null && Math.abs(fm[v] - need) < 1);
     const mUsd = (v) => (near ? usdC(v) : usd(v));
     const shortLines = shortOf.map((v) => `<span class="t-body">${esc(S('app.trade.margin_short', 'Not enough margin on {venue}: {need} needed, {avail} available.', { venue: VN[v], need: mUsd(need), avail: mUsd(fm[v]) }))}</span>`).join('');
@@ -210,9 +269,10 @@
         ${pl.first ? kvRow(esc(S('app.oneclick.first', 'Opens first')), `${esc(vname(pl.first))}`, '', '', 't-body') : ''}
       </dl>
       ${shortOf.length ? `<div class="banner banner--dn"><div class="stack gap-8">${shortLines}<span class="t-body">${esc(S('app.errors.margin', '', { venue: VN[shortOf[0]] }).split('. ').slice(1).join('. '))}</span></div></div>` : ''}
-      ${reasons ? `<ul class="rsn">${reasons}</ul>` : ''}${warns ? `<ul class="rsn">${warns}</ul>` : ''}
+      ${reasons ? `<ul class="rsn">${reasons}</ul>` : ''}${keyActs(pf.reasons || [])}${warns ? `<ul class="rsn">${warns}</ul>` : ''}
       <p class="t-small">${esc(S('app.trade.fallback', ''))} ${esc(S('app.open.risk', ''))}</p>
       ${ONE(`<button class="btn btn--primary btn--block" type="button" data-btn="primary" data-go ${pf.ok && !shortOf.length ? '' : 'disabled'}>${esc(S('app.open.confirm', 'Open both legs'))}</button>`)}<p class="t-small" id="trMsg" role="status"></p>`);
+    bindKeyActs(() => openBoth(p, chosen), scope(p));                 // u1-keys: «Allow this market» → the same window again, preflight re-run
     const go = $('#dlg [data-go]');
     if (!go || !pf.ok) return;
     go.addEventListener('click', async () => {
@@ -268,7 +328,7 @@
         <div class="banner banner--dn"><div class="stack gap-8"><span class="t-ui">${esc(S('app.errors.second_leg.title', 'Second leg failed. First leg closed.'))}</span>
         <span class="t-body">${esc(S('app.errors.second_leg.body', '', { side: side(v2), venue: vname(v2), reason, first_side: side(v1), first_venue: vname(v1), label: PX.labelText(p) }))}</span></div></div>`);
     }
-    if (r.stage === 'preflight' && r.reasons) return show(head, `<ul class="rsn">${r.reasons.map((x) => `<li>${x.venue ? venue(x.venue) : ''}<span class="t-small c-dn">${esc(noVenue(x.text, x.venue, p, pair.hl.name))}</span></li>`).join('')}</ul>`);
+    if (r.stage === 'preflight' && r.reasons) { show(head, `<ul class="rsn">${r.reasons.map((x) => `<li>${x.venue ? venue(x.venue) : ''}<span class="t-small c-dn">${esc(isKey(x) ? keyText(x, p) : noVenue(x.text, x.venue, p, pair.hl.name))}</span></li>`).join('')}</ul>${keyActs(r.reasons)}`); bindKeyActs(() => openBoth(p, preset), scope(p)); return; }   // u1-keys
     if (r.code === 'leg1-failed' || r.stage === 'leg1' || r.stage === 'leverage') {
       const v = r.venue || o.first, reason = OC.CODES[r.cause] || r.reason || r.code;
       return show(head, `<ul class="legp">${legLine(p, 1, v, 'failed', reason)}${legLine(p, 2, v === 'hl' ? 'lt' : 'hl', 'not_sent')}</ul>
@@ -314,6 +374,16 @@
       lock(false);
       if (r.code === 'busy') return;
       if (r.code === 'other-tab') { show(H(p, title), P(S('app.oneclick.other_tab', ''))); return; }
+      // u1-keys: a key limit stopped the close before anything was sent (both legs still open, as they were)
+      // never stuck: ONE fix with one signature that re-opens this close, and the two exchanges to close by hand
+      if (r.stage === 'preflight' && isKey(r)) {
+        const fix = r.code === 'key-expired' ? `<button class="btn btn--primary btn--block" type="button" data-btn="primary" data-renew="${esc(r.venue || 'lt')}">${esc(S('app.keys.renew', 'Extend key'))}</button>`
+          : r.market != null ? `<button class="btn btn--primary btn--block" type="button" data-btn="primary" data-allow="${+r.market}">${esc(S('app.keys.allow', 'Allow this market'))}</button>` : '';
+        const why = r.code === 'key-expired' ? S('app.keys.expired_close', 'Your {venue} key expired, so nothing was closed and both legs are still open. Extend it with one signature or close each leg on its exchange.', { venue: vname(r.venue) })
+          : S('app.keys.not_allowed_close', "Your Lighter key can't trade {market}, so nothing was closed and both legs are still open. Allow it with one signature or close each leg on its exchange.", { market: PX.labelText(p) });
+        show(H(p, title), `${P(why, 'c-dn')}${fix ? ONE(fix) : ''}<p class="t-small" id="kaMsg" role="status"></p>${manualLinks(p)}`);
+        bindKeyActs(() => closeBoth(p, fromBanner, single), scope(p)); return;
+      }
       const lines = vs.map((v, i) => { const x = r[v] || {}; return legLine(p, i + 1, v, x.ok === false ? 'failed' : 'closed', x.ok === false ? codeText(x) : (x.avgPx != null ? +x.avgPx : null)); }).join('');
       if (r.ok) {
         if (fromBanner) banner(null);
@@ -367,12 +437,14 @@
       if (bad) banner({ venue: bad.venue, size: bad.left || '', sym: p.sym, label: p.label, key: p.key, long: p.long, hl_name: p.hl && p.hl.name, lt_name: p.lt && p.lt.name, lt_id: ltId(p) });
     }
     if (r) r.text = r.ok ? '' : codeText(r.hl && r.hl.ok === false ? r.hl : r.lt && r.lt.ok === false ? r.lt : r);
+    // u1-keys: a key limit stopped the auto-close before anything was sent → {ok:false, code:'key-expired'|'market-not-allowed', venue, text}
+    // (for the later server step: Telegram «auto-close blocked by the key»)
     return r;
   }
   const allowedNow = () => !!ctx && allowed();
 
   // Settings → keys block: what this browser holds, and removing it (OneClick.forgetKeys)
-  // prod-14-11-app C-5: Settings starts the same setup as the first «Open both» (two signatures approving the trading keys), no trade.
+  // prod-14-11-app C-5: Settings starts the same setup as the first «Open both» (three signatures since u1-keys: the two keys and the Lighter limits), no trade.
   // Same gates as openBoth: Whale (or the open gate), signed in, one tab at a time. Resolves true once both keys are in this browser.
   async function setupOnly() {
     const title = S('app.setup.title', 'Turn on one click');
@@ -397,6 +469,15 @@
     return { ready: !!(hl.ready && lt.ready), hl, lt, local: lh || ll };
   }
   async function forget(address) { const O = await load(); return O.forgetKeys(address); }
+  // u1-keys: Settings → the keys' limits, and «Extend» per key (one wallet signature, no order; one tab at a time)
+  async function keyLimits(address) { const O = await load(); return O.limits(address); }
+  async function extend(venueId) {
+    try {
+      const wallet = await PXW.wallet(), O = await load();
+      const r = await exclusive(() => O.extendKeys({ wallet, venue: venueId, held: held() }));
+      return r || { ok: false, code: 'rejected' };
+    } catch (e) { return { ok: false, code: e.code || 'rejected', reason: e.message }; }
+  }
 
-  window.PXT = { init(c) { ctx = c; drawBanner(); }, openBoth, closeBoth, signOut, keys, forget, setup: setupOnly, show, lock, autoClose, allowed: allowedNow, codeText };
+  window.PXT = { init(c) { ctx = c; drawBanner(); }, openBoth, closeBoth, signOut, keys, forget, setup: setupOnly, show, lock, autoClose, allowed: allowedNow, codeText, keyLimits, extend, dateOf };
 })();

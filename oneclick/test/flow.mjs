@@ -3,7 +3,7 @@
 // an OPEN leg; a partial leg 2 closes the excess; a lost answer is settled by the position; refused leverage or preflight sends no order.
 import * as B from '../both.js';
 import { fail, toUnits, fromUnits } from '../common.js';
-import { posUnits } from '../lighter.js';
+import { posUnits, blocks } from '../lighter.js';
 
 let pass = 0, failN = 0;
 const eq = (name, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (ok) pass++; else { failN++; console.log('FAIL', name, '\n   got ', got, '\n   want', want); } };
@@ -11,12 +11,13 @@ const ADDR = '0x00000000000000000000000000000000000000aa';
 const PAIR = { key: 'X', hl: { name: 'X' }, lt: { id: 7 }, long: 'hl' };       // long on Hyperliquid, short on Lighter
 const PRESET = { size_usd: 1000, leverage: 3 };                                  // 10 X at $100
 
-function venues({ hlScript = [], ltScript = [], hlFree = 1e6, hlLev = null, hlVol = 1e9, ltVol = 1e6 } = {}) {
+// u1-keys: ltLim = the Lighter key's limits as LT.limits() returns them (null = none known); hlUntil = the agent's valid_until (ms)
+function venues({ hlScript = [], ltScript = [], hlFree = 1e6, hlLev = null, hlVol = 1e9, ltVol = 1e6, ltLim = null, hlUntil = null } = {}) {
   const log = [];
   let hlPos = 0n, ltPos = 0n;                                                   // HL at 5 decimals, Lighter at 4
   const hl = {
     reset() {}, async setup() { return { ready: true }; }, async status() { return { ready: true }; },
-    state: () => ({ addr: ADDR, ready: true }),
+    state: () => ({ addr: ADDR, ready: true, validUntil: hlUntil }),
     async asset(name) { return { name, dex: '', asset: 0, szDecimals: 5, maxLeverage: 40, isolatedOnly: false, collateral: 0, markPx: 100, impact: ['99', '101'], vol: hlVol, delisted: false }; },
     async freeMargin() { return { free: hlFree, main: hlFree, mode: 'default' }; },
     async position() { return hlPos ? { szi: fromUnits(hlPos, 5) } : null; },
@@ -31,7 +32,7 @@ function venues({ hlScript = [], ltScript = [], hlFree = 1e6, hlLev = null, hlVo
   const mk = (id) => ({ symbol: 'X', market_id: id, status: 'active', is_frozen: false, multiplier: '1.0', mark_price: '100', last_trade_price: 100, min_initial_margin_fraction: 200, size_decimals: 4, price_decimals: 2, min_base_amount: '0.001', min_quote_amount: '10', daily_quote_token_volume: ltVol });
   const lt = {
     reset() {}, async setup() { return { ready: true }; }, async status() { return { ready: true }; },
-    state: () => ({ addr: ADDR, ready: true, index: 5 }),
+    state: () => ({ addr: ADDR, ready: true, index: 5 }), async limits() { return ltLim; }, blocks,
     async marketNow(id) { return mk(id); }, async market(id) { return mk(id); },
     async snapshot() { return { available: '1000000', positions: ltPos ? [{ market_id: 7, position: fromUnits(ltPos < 0n ? -ltPos : ltPos, 4), sign: ltPos < 0n ? -1 : 1 }] : [] }; },
     posUnits,
@@ -109,6 +110,45 @@ const refuse = (code) => () => { throw fail(code, code, { venue: 'x' }); };
   const v = venues(); B._useVenues(v.hl, v.lt); await B.status(ADDR);
   const [a, b] = await Promise.all([B.openBoth(PAIR, PRESET), B.openBoth(PAIR, PRESET)]);
   eq('double press', [a.ok, b.code], [true, 'busy']);
+}
+// ---------- u1-keys: the key limits stop a trade BEFORE anything is sent ----------
+const lim = (markets, days = 30, extra = {}) => ({ markets, series: 0, validUntil: Math.floor(Date.now() / 1000) + days * 86400, expired: false, none: false, ours: true, src: 'lighter', ...extra });
+const sent = (v) => v.log.filter((x) => x[1] !== 'lev').length;
+{ // 12. restricted key, market whitelisted → opens exactly like an unrestricted key (same orders as case 1)
+  const v = venues({ ltLim: lim([3, 7]), hlUntil: Date.now() + 30 * 86400e3 }); const r = await run(v);
+  eq('restricted key opens its market', [r.ok, v.log.filter((x) => x[1] !== 'lev')], [true, [['lt', 'open', 'sell', '100000'], ['hl', 'open', 'buy', '1000000']]]);
+  const c = await B.closeBoth(PAIR);
+  eq('restricted key closes its market', [c.ok, v.pos()], [true, { hl: '0', lt: '0' }]);
+}
+{ // 13. market outside the whitelist → caught in preflight, no leverage, no order
+  const v = venues({ ltLim: lim([3]) }); const r = await run(v);
+  eq('market not allowed: preflight', [r.ok, r.stage, r.code, v.log.length], [false, 'preflight', 'market-not-allowed', 0]);
+  eq('market not allowed: reason names the market', r.reasons.find((x) => x.code === 'market-not-allowed').market, 7);
+}
+{ // 14. Lighter key expired (and one expiring in 5 minutes) → preflight, nothing sent
+  const v = venues({ ltLim: lim([7], -1, { expired: true }) }); const r = await run(v);
+  eq('lt expired: preflight', [r.ok, r.stage, r.code, v.log.length], [false, 'preflight', 'key-expired', 0]);
+  const v2 = venues({ ltLim: { ...lim([7]), validUntil: Math.floor(Date.now() / 1000) + 300 } }); const r2 = await run(v2);
+  eq('lt expiring in 5 min: preflight', [r2.ok, r2.code, v2.log.length], [false, 'key-expired', 0]);
+}
+{ // 15. Hyperliquid agent past valid_until → preflight, nothing sent
+  const v = venues({ hlUntil: Date.now() - 1000 }); const r = await run(v);
+  eq('hl expired: preflight', [r.ok, r.stage, r.code, r.reasons[0].venue, v.log.length], [false, 'preflight', 'key-expired', 'hl', 0]);
+}
+{ // 16. an expiry set by Hyduo but no market named yet → the first market needs «Allow this market»; a key with no limits at all trades
+  const v = venues({ ltLim: lim([]) }); const r = await run(v);
+  eq('expiry, no markets yet: allow first', [r.ok, r.code, v.log.length], [false, 'market-not-allowed', 0]);
+  const v2 = venues({ ltLim: { markets: [], series: 0, validUntil: 0, expired: false, none: true, ours: false, src: 'lighter' } }); const r2 = await run(v2);
+  eq('no limits at all: trades as before', r2.ok, true);
+}
+{ // 17. closeBoth with the Lighter leg's market outside the whitelist → neither leg is sent; expired agent → neither leg either
+  const v = venues(); await run(v); v.log.length = 0;
+  B._useVenues({ ...v.hl }, { ...v.lt, async limits() { return lim([3]); } }); await B.status(ADDR);
+  const c = await B.closeBoth(PAIR);
+  eq('close blocked: nothing sent', [c.ok, c.stage, c.code, c.venue, v.log.length], [false, 'preflight', 'market-not-allowed', 'lt', 0]);
+  B._useVenues({ ...v.hl, state: () => ({ addr: ADDR, ready: true, validUntil: Date.now() - 1 }) }, v.lt); await B.status(ADDR);
+  const c2 = await B.closeBoth(PAIR);
+  eq('close blocked by expired agent', [c2.ok, c2.code, c2.venue, v.log.length], [false, 'key-expired', 'hl', 0]);
 }
 B._useVenues();
 console.log(`\n${pass} passed, ${failN} failed`);

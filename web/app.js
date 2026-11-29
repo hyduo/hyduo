@@ -73,7 +73,9 @@
   function start() {
     PX.config().then((c) => { CFG = c || CFG; CFG_IN = true; if (view === 'settings') fillSettings(); if (view === 'telegram') fillTelegram(); }).catch(() => {});
     PXT.init({ get tier() { return tier(); }, get gate() { return gate(); }, preset: () => PX.ticketPreset(main() || { size_usd: PX.PUB, leverage: 2 }),
-      oneclick: () => !!(CFG.features && CFG.features.oneclick), live: (key) => byKey()[key] || null, onDone: () => { loadPositions(); } });
+      oneclick: () => !!(CFG.features && CFG.features.oneclick), live: (key) => byKey()[key] || null, onDone: () => { loadPositions(); },
+      // u1-keys: the Lighter market ids of the person's Hyduo positions (the default whitelist of a fresh Lighter key, with the market being opened)
+      held: () => { const bk = byKey(); return (POS || []).map((x) => { const q = bk[x.key]; return q && q.lt && q.lt.id != null ? +q.lt.id : x.lt && x.lt.id != null ? +x.lt.id : null; }).filter((v) => v != null); } });
     W.on((s) => {
       const was = WS.status, wasAddr = WS.address; WS = s;
       if ((was === 'in' && s.status !== 'in') || (wasAddr && s.address && wasAddr !== s.address)) PXT.signOut();
@@ -206,6 +208,9 @@
 
   // ---- top bar, side menu, tab bar ----------------------------------------------------------------------------------------------------
   const hedged = (p) => p.paired !== false && p.legs !== 1 && p.hl && p.lt;
+  // u1-guard: the pair's own ids for a close (a live pair, else the server's ref of it, which carries an integer Lighter id). Without one
+  // trade.js h8 refuses the one-click close (oneclick/lighter.js reads +null as market 0, ETH) and shows the manual links.
+  const refOk = (r) => !!(r && r.hl && r.hl.name && r.lt && Number.isInteger(r.lt.id));
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
   const keyHint = () => (isMac ? S('app2.nav.search_key', '⌘K') : S('app2.nav.search_key', '⌘K').replace('⌘', 'Ctrl '));
   // the tier chip: one in the top bar (short form «All open» below 1024) and one block in Settings — nowhere else
@@ -545,7 +550,7 @@
     const nm = [S('a11y.alert_row', '{label}: {usd_h} / h on {size} a leg. Show details', { label: PX.labelText(a), usd_h: usd(usdh), size: sizeTxt() }), a.delay_s ? dlyTxt(a) : '', pbS, stS].filter(Boolean).map((x) => x.replace(/\.$/, '')).join('. ') + '.';
     // c9: an open row's deployer chip leads its second line (side tags) — beside a long name («XYZ100:NVDA») it pushed a third line on phones
     const cell = {
-      m: `<td data-col="m"><span class="mkt">${coin(a)}<span class="nm"><span class="row gap-8"><span class="t-name${isOpen ? '' : ' c-2'}">${lbw(a)}</span>${isOpen ? '' : PX.bk(a, ST && ST.pairs)}</span><span class="row gap-8 nm__l2">${isOpen ? PX.bk(a, ST && ST.pairs) + legs(a.long) : `<span class="t-small">${esc(S('app.alerts.ended', 'Ended · {reason}', { reason: PX.reasonTxt(a.end_reason) }))}</span>`}${isOpen ? dly(a) : ''}</span></span></span></td>`,
+      m: `<td data-col="m"><span class="mkt">${coin(a)}<span class="nm"><span class="row gap-8"><span class="t-name${isOpen ? '' : ' c-2'}">${lbw(a)}</span>${isOpen ? '' : PX.bk(a, ST && ST.pairs)}</span><span class="row gap-8 nm__l2">${isOpen ? PX.bk(a, ST && ST.pairs) + (p && p.settle ? PX.settleChip(p, 1) : legs(a.long)) : `<span class="t-small">${esc(S('app.alerts.ended', 'Ended · {reason}', { reason: PX.reasonTxt(a.end_reason) }))}</span>`}${isOpen ? dly(a) : ''}</span></span></span></td>`,
       g: `<td data-col="g" class="r">${gfig(esc(S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(usdh) })), usdCls(a, usdh), pct(net))}</td>`,
       p: `<td data-col="p" class="r">${overLimit(a) ? `<span class="t-num c-warn" data-tip="${esc(S('app.alerts.above_limit', 'above your limit'))}">${hasGap(net) ? hrs(pb) : '—'}</span><span class="sr">${esc(S('app.alerts.above_limit', 'above your limit'))}</span>` : `<span class="t-num${isOpen ? '' : ' c-2'}">${hasGap(net) ? hrs(pb) : '—'}</span>`}</td>`,
       s: `<td data-col="s">${steady(p && p.stab) ? `<span class="stcell" data-tip="${esc(S('steady.full', 'Same side: {held} of the last {hours} h', { held: p.stab.held, hours: p.stab.hours }))}">${stBar(p.stab)}<span class="t-nums stw" aria-hidden="true">${esc(steadyTxt(p.stab))}</span></span>` : '<span class="stcell"><span class="t-nums">—</span></span>'}</td>`,
@@ -818,6 +823,7 @@
   const autoKey = () => 'px.auto.' + (WS.address || '');
   const ss = { get(k) { try { return sessionStorage.getItem(k); } catch { return null; } }, set(k, v) { try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch { /* private */ } } };
   const autoAllowed = () => gate() === 'open' || tier() === 'whale';
+  const AUTO_SETTLE_S = 30 * 60;               // u1-guard: auto-close closes both legs this long before an announced delist / settle time
   // the rules a preset gives auto-close, as this viewer may use them: with the gate on and a tier under Whale both are off (the presets
   // editor draws them locked and saves stop_on_flip off — savePreset's stopLocked), whatever a Whale-era preset still has stored
   const autoRules = (pr) => (autoAllowed() ? { stop: !!pr && pr.stop_on_flip !== false, hold_h: +(pr && pr.hold_h) || 0 } : { stop: false, hold_h: 0 });
@@ -835,11 +841,12 @@
     if (!signedIn()) { el.hidden = true; return; }
     el.hidden = false;
     const ar = autoRules(main() || {}), hh = ar.hold_h;
-    const rules = [ar.stop ? S('app.positions.auto.stop', 'Closes both legs when the gap hits 0 or below') : null, hh ? S('app.positions.auto.time', 'Closes both legs after {h} h', { h: +hh.toFixed(2) }) : null].filter(Boolean);
+    const rules = [ar.stop ? S('app.positions.auto.stop', 'Closes both legs when the gap hits 0 or below') : null, hh ? S('app.positions.auto.time', 'Closes both legs after {h} h', { h: +hh.toFixed(2) }) : null,
+      autoAllowed() ? S('app.positions.auto.settle_rule', 'Closes both legs {min} min before an exchange settles the market, while this tab is open', { min: AUTO_SETTLE_S / 60 }) : null].filter(Boolean);
     const log = AUTO.log.map((x) => `<li><span class="t-nums">${esc(PX.clock(x.at).replace(' UTC', ''))}</span><span class="t-small${x.kind === 'neg' ? ' c-dn' : ''}">${esc(x.t)}</span></li>`).join('');
     el.innerHTML = `<div class="auto__h"><div class="stack gap-8"><h2 class="t-h3 nw">${esc(S('app.positions.auto.toggle', 'Auto-close in this tab'))}</h2>${hb('whale')}</div>
         <button class="switch" type="button" data-btn="switch" role="switch" aria-checked="${AUTO.on}" data-auto ${autoAllowed() ? '' : 'disabled'} aria-label="${esc(S('app.positions.auto.toggle', 'Auto-close in this tab'))}"><span><i></i></span></button></div>
-      <p class="t-body">${esc(AUTO.on ? S('app.positions.auto.on', 'Auto-close: on') : S('app.positions.auto.off', 'Auto-close: off'))}${rules.length ? ' · ' + esc(rules.join(' · ')) : ''}</p>
+      <p class="t-body">${esc(AUTO.on ? S('app.positions.auto.on', 'Auto-close: on') : S('app.positions.auto.off', 'Auto-close: off'))}${rules.length ? ' · ' + esc(rules.join(' · ')) : ''}</p>
       ${autoAllowed() && dueTxt() ? `<p class="t-small">${esc(dueTxt())}</p>` : ''}
       <p class="t-small">${esc(AUTO.note || S('app.positions.auto.tab', ''))}</p>
       <ul class="auto__log" aria-live="polite">${log || `<li><span class="t-small">${esc(S('app.positions.auto.log_empty', ''))}</span></li>`}</ul>`;
@@ -920,6 +927,9 @@
       if (ar.stop && isFinite(dir) && dir <= 0) { AUTO.flips[pos.key] = (AUTO.flips[pos.key] || 0) + 1; if (AUTO.flips[pos.key] >= 2) why = S('app.positions.auto.why.flip', 'gap turned {net}% / h', { net: pct(dir).replace('%', '') }); }
       else AUTO.flips[pos.key] = 0;
       const due = autoAllowed() ? holdDue(pos, pr) : null; let isTime = false; if (!why && due && now >= due) { why = S('app.positions.auto.why.time', 'hold time is up'); isTime = true; }
+      // u1-guard: a leg's venue settles within AUTO_SETTLE_S (announced time, engine settle.py): the same close as a manual Close both
+      const sv = pair.settle; let isSettle = false;
+      if (!why && sv && sv.at && sv.state !== 'settled' && now >= +sv.at - AUTO_SETTLE_S) { why = S('app.positions.auto.why.settle', '{venue} settles it {when}', { venue: PX.VN[sv.venue] || sv.venue, when: PX.settleWhen(sv.at) }); isSettle = true; }
       if (!why) continue;
       // the tier can change during this tick (the awaits above): a viewer no longer allowed never reaches a close
       if (!signedIn() || !autoAllowed()) { autoSet(false); return; }
@@ -927,9 +937,9 @@
       const name = PX.labelText(pair);
       autoLog(S('app.positions.auto.closing', 'Auto-close: closing both legs on {label}…', { label: name }) + ' · ' + why);
       const r = await PXT.autoClose({ ...pair, key: pos.key, long: L, sym: pos.sym || pair.sym, label: pos.label || pair.label, hl: { ...(pair.hl || {}), ...(pos.hl || {}) }, lt: { ...(pair.lt || {}), ...(pos.lt || {}) } });
-      if (r && r.ok) autoLog(isTime ? S('app.positions.auto.closed_time', 'Auto-close closed both legs on {label} after {h} h.', { label: name, h: +(+(pr.hold_h || 0)).toFixed(2) }) : S('app.positions.auto.closed_stop', 'Auto-close closed both legs on {label}: the gap flipped.', { label: name }), 'ok');
+      if (r && r.ok) autoLog(isSettle ? S('app.positions.auto.closed_settle', 'Auto-close closed both legs on {label} before {venue} settles it.', { label: name, venue: PX.VN[sv.venue] || sv.venue }) : isTime ? S('app.positions.auto.closed_time', 'Auto-close closed both legs on {label} after {h} h.', { label: name, h: +(+(pr.hold_h || 0)).toFixed(2) }) : S('app.positions.auto.closed_stop', 'Auto-close closed both legs on {label}: the gap flipped.', { label: name }), 'ok');
       else if (r && (r.code === 'other-tab' || r.code === 'busy')) { autoLog(S('app.oneclick.other_tab', '')); delete AUTO.busy[pos.key]; continue; }
-      else autoLog(S('app.positions.auto.failed', "Auto-close couldn't close {label}: {reason}. Close it now.", { label: name, reason: (r && r.text) || '' }), 'neg');
+      else autoLog(S('app.positions.auto.failed', "Auto-close couldn't close {label}: {reason}. Close it now.", { label: name, reason: ((r && r.text) || '').replace(/\.$/, '') })   /* the reason's own period: never «right now.. Close it now» */, 'neg');
       AUTO.flips[pos.key] = 0;
       setTimeout(() => { delete AUTO.busy[pos.key]; }, 5 * 60e3);
       loadPositions();
@@ -963,9 +973,12 @@
     if (!POS) { wrap.innerHTML = errCard; bindRetry(wrap); return; }
     // an incomplete answer: the rows without both legs are «unknown» and stay in Hedged pairs with no close button; no «Other positions»
     const hp = POS.filter(hedged), unk = POS_PART ? POS.filter((p) => !hedged(p)) : [], other = POS_PART ? [] : POS.filter((p) => !hedged(p));
+    // u1-guard: every tier sees it (auto-close acts only for Whale / the open gate): a hedged pair whose leg is announced to delist / settle
+    const stw = hp.map((p) => ({ ...(byKey()[p.key] || p.ref || {}), settle: p.settle || (byKey()[p.key] || {}).settle })).filter((m) => m.settle && m.settle.state !== 'settled')
+      .map((m) => `<div class="banner" role="status"><span class="t-body">${esc(S('app.positions.settle_warn', '{event}. Close both legs before that: once one leg is settled, the other has no hedge. Auto-close works only while this tab is open.', { event: PX.settleTxt(m) }))}</span></div>`).join('');
     const rows = hp.map((p) => pairRow(p, hcols)).join('') + unk.map((p) => unkRow(p, hcols)).join('');
     const openRow = $('#poT tr.open'); const keep = openRow ? openRow.dataset.key : null;
-    wrap.innerHTML = `${errCard}${hp.length || unk.length ? `<section class="boardp">${head(hp.length + unk.length)}<table class="tbl" data-table id="poT">${TH(hcols)}<tbody>${rows}</tbody></table></section>`
+    wrap.innerHTML = `${errCard}${stw}${hp.length || unk.length ? `<section class="boardp">${head(hp.length + unk.length)}<table class="tbl" data-table id="poT">${TH(hcols)}<tbody>${rows}</tbody></table></section>`
       : POS_ERR ? '' : empty(S('app.positions.pairs.empty', 'No open positions'), S('app.empty.positions', ''), `<div class="acts"><a class="btn btn--secondary" data-btn="secondary" href="/app" data-view="alerts">${esc(S('app.nav.alerts', 'Live gaps'))}</a></div>`).replace('class="panelx empty"', 'class="panelx empty poempty"')}
       ${other.length ? otherHtml(other) : ''}`;
     if (other.length) page('o', other, O_PAGE);
@@ -1033,10 +1046,12 @@
     const cols = narrow() ? [{ k: 'm', t: esc(S('app.positions.col.market', 'Market')) }, { k: 'a', t: esc(S('app.positions.close_short', 'Close')), a: 'end', w: 'w-act' }]
       : [{ k: 'm', t: esc(S('app.positions.col.market', 'Market')) }, { k: 'v', t: esc(S('app.positions.col.value', 'Value')), a: 'end', w: 'w-pb' }, { k: 'f', t: esc(S('app.positions.col.funding', 'Funding since open')), a: 'end', w: 'w-fig' }, { k: 'a', t: esc(S('app.positions.close_short', 'Close')), a: 'end', w: 'w-act' }];
     const row = (p) => { const one = p.hl ? 'hl' : 'lt', g = p[one], idx = POS.indexOf(p);
-      const full = esc(S('app.positions.close_' + one, one === 'hl' ? 'Close on Hyperliquid' : 'Close on Lighter')), inner = `${venue(one, 1)}<span>${esc(S('app.positions.close_short', 'Close'))}</span>`;
-      const act = p.key && byKey()[p.key] ? `<button class="btn btn--row" type="button" data-btn="row" data-close="${idx}" aria-label="${full}" title="${full}">${inner}</button>`
+      // u1-guard: the other leg was settled by its venue -> «One leg left» and «Close the other leg» (one-click with the server's ref of the pair)
+      const left = !!(p.settle && p.settle.state === 'settled' && p.settle.venue !== one && refOk(p.ref));
+      const full = esc(left ? S('app.positions.close_left', 'Close the other leg') : S('app.positions.close_' + one, one === 'hl' ? 'Close on Hyperliquid' : 'Close on Lighter')), inner = `${venue(one, 1)}<span>${esc(S('app.positions.close_short', 'Close'))}</span>`;
+      const act = p.key && (byKey()[p.key] || left) ? `<button class="btn btn--row" type="button" data-btn="row" data-close="${idx}" aria-label="${full}" title="${full}">${inner}</button>`
         : `<a class="btn btn--row" data-btn="row" href="${tradeUrl(one, p)}" target="_blank" rel="noopener" aria-label="${full}" title="${full}">${inner}</a>`;
-      const cell = { m: `<td data-col="m"><span class="mkt">${coin(p)}<span class="nm"><span class="row gap-8"><span class="t-name">${label(p)}</span>${dex((p.key && byKey()[p.key]) || p)}</span><span class="row gap-8">${tag(g.side)}<span class="dotline t-small">${dot('warn')}<span>${esc(S('app.positions.single', 'Not hedged'))}</span></span></span></span></span></td>`,
+      const cell = { m: `<td data-col="m"><span class="mkt">${coin(p)}<span class="nm"><span class="row gap-8"><span class="t-name">${label(p)}</span>${dex((p.key && byKey()[p.key]) || p)}</span><span class="row gap-8">${tag(g.side)}<span class="dotline t-small">${dot(left ? 'dn' : 'warn')}<span>${esc(left ? S('app.positions.leg_left', 'One leg left') : S('app.positions.single', 'Not hedged'))}</span></span></span></span></span></td>`,
         v: `<td data-col="v" class="r"><span class="fig"><span class="t-num">${usd(+g.value || 0)}</span><span class="t-nums${(+g.upnl || 0) < 0 ? ' c-dn' : ''}">${sign(+g.upnl || 0)}</span></span></td>`,
         f: `<td data-col="f" class="r"><span class="t-num">${g.funding_usd != null ? sign(+g.funding_usd) : '—'}</span></td>`, a: `<td data-col="a" class="r">${act}</td>` };
       return `<tr>${cols.map((c) => cell[c.k]).join('')}</tr>`; };
@@ -1275,8 +1290,9 @@
     el.innerHTML = sec(S('app.settings.wallet.title', 'Wallet'), wallet)
       + (signedIn() && (!CFG_IN || (CFG.features && CFG.features.oneclick)) ? sec(S('app.settings.keys.title', 'One-click keys'), `<div class="panelx__h"><p class="t-body c-2">${esc(S('app.settings.keys.body', ''))}</p>${gate() === 'open' ? hb('whale') : PX.badge('whale')}</div>
         <dl class="kv kv--mid"><dt class="t-body">${venue('hl', 1)}<span>${esc(S('app.settings.keys.hl', 'Hyperliquid key'))}</span></dt><dd class="dotline t-small" id="kHl">…</dd><dt class="t-body">${venue('lt', 1)}<span>${esc(S('app.settings.keys.lt', 'Lighter key'))}</span></dt><dd class="dotline t-small" id="kLt">…</dd></dl>
+        <ul class="rsn" id="kLim" hidden></ul>
         <ul class="rsn"><li><span class="lidot t-small">${dot('')}</span><span class="t-small">${esc(S('app.setup.can', ''))}</span></li><li><span class="lidot t-small">${dot('dn')}</span><span class="t-small">${esc(S('app.settings.keys.cant_hl', "Hyperliquid key can't withdraw or move funds"))}</span></li><li><span class="lidot t-small">${dot('dn')}</span><span class="t-small">${esc(S('app.settings.keys.cant_lt', "Lighter key can't send funds anywhere but your own wallet"))}</span></li></ul>
-        <div class="acts"><button class="btn btn--primary" type="button" data-btn="primary" id="kOn" hidden>${esc(S('app.setup.title', 'Turn on one click'))}</button><button class="btn btn--bare" type="button" data-btn="bare" id="kRm">${esc(S('app.settings.keys.remove', 'Remove keys from this browser'))}</button></div><p class="t-small" id="kMsg"></p>`, 'keys') : '')
+        <div class="acts"><button class="btn btn--primary" type="button" data-btn="primary" id="kOn" hidden>${esc(S('app.setup.title', 'Turn on one click'))}</button><button class="btn btn--secondary" type="button" data-btn="secondary" data-ext="hl" hidden></button><button class="btn btn--secondary" type="button" data-btn="secondary" data-ext="lt" hidden></button><button class="btn btn--bare" type="button" data-btn="bare" id="kRm">${esc(S('app.settings.keys.remove', 'Remove keys from this browser'))}</button></div><p class="t-small" id="kMsg"></p>`, 'keys') : '')
       + sec(S('app.settings.funds.title', 'Funds'), `<p class="t-body c-2">${esc(S('app.settings.funds.body', ''))}</p><dl class="kv kv--mid">${linkRow('hl', 'app.settings.funds.hl')}${linkRow('lt', 'app.settings.funds.lt')}</dl>`)
       + sec(S('app.settings.tier.title', 'Tier'), tierRows + `<a class="t-ui lnk" href="/token" style="align-self:flex-start">${esc(S('app.tier.cta', 'See tiers'))}<span class="ar" aria-hidden="true">→</span></a>`)
       + sec(S('app.settings.telegram.title', 'Telegram'), tgCardHtml(), 'setTg');
@@ -1314,9 +1330,45 @@
     $('#kOn').addEventListener('click', async () => {
       const b = $('#kOn'); b.disabled = true;
       try { const ok = await PXT.setup(); if (ok) { $('#dlg').close(); $('#kMsg').textContent = S('app.setup.done', ''); toast(S('app.setup.done', '')); } } finally { b.disabled = false; }
-      put2(await PXT.keys(WS.address).catch(() => null)); fillStrips();
+      put2(await PXT.keys(WS.address).catch(() => null)); fillStrips(); lims();   // u1-keys
     });
     try { put2(await PXT.keys(WS.address)); } catch { put2(null); }
+    // u1-keys: what each key may do and until when, read from the exchanges (Lighter apikeys with the key's own auth token, Hyperliquid
+    // extraAgents); «Extend» = one wallet signature per key, no order. «Remove keys from this browser» below stays the revoke path.
+    const lims = async () => {
+      const ul = $('#kLim'); if (!ul) return;
+      let L0 = null; try { L0 = await PXT.keyLimits(WS.address); } catch { L0 = null; }
+      if (!$('#kLim')) return;
+      const li = (cls, t) => `<li><span class="lidot t-small">${dot(cls)}</span><span class="t-small">${esc(t)}</span></li>`, rows = [];
+      const lt = L0 && L0.lt, hl = L0 && L0.hl, D = PXT.dateOf;
+      // the same order as the rows above: Hyperliquid, then Lighter
+      if (hl && (hl.ready || hl.expired)) rows.push(hl.expired ? li('dn', S('app.settings.keys.hl_expired', 'Hyperliquid key: expired on {date}', { date: D(hl.validUntil) }))
+        : hl.validUntil ? li('', S('app.settings.keys.hl_exp', 'Hyperliquid key: expires {date}', { date: D(hl.validUntil) }))
+        : li('off', S('app.settings.keys.hl_noexp', 'Hyperliquid key: no expiry, revoke it any time')));
+      if (lt && lt.ready) {
+        const n = (lt.markets || []).length, date = lt.validUntil ? D(lt.validUntil * 1000) : '';
+        rows.push(lt.unknown ? li('off', S('app.settings.keys.lt_unread', "Lighter key: limits can't be read right now"))
+          : lt.expired ? li('dn', date ? S('app.settings.keys.lt_expired', 'Lighter key: expired on {date}', { date }) : S('app.settings.keys.lt_expired_nodate', 'Lighter key: expired'))
+          : lt.none ? li('warn', S('app.settings.keys.lt_none', 'Lighter key: no limits yet'))
+          : li('', !lt.validUntil ? S('app.settings.keys.lt_noexp', 'Lighter key: no expiry · markets: {n}', { n })
+            : n === 1 ? S('app.settings.keys.lt_one', 'Lighter key: 1 market, expires {date}', { date }) : n ? S('app.settings.keys.lt_n', 'Lighter key: {n} markets, expires {date}', { n, date })
+            : S('app.settings.keys.lt_zero', 'Lighter key: no markets yet, expires {date}', { date })));
+      }
+      ul.innerHTML = rows.join(''); ul.hidden = !rows.length;
+      const bL = $('[data-ext="lt"]'), bH = $('[data-ext="hl"]');
+      if (bL) { bL.hidden = !(lt && lt.ready); bL.textContent = lt && (lt.none || lt.unknown) ? S('app.settings.keys.limit_lt', 'Set Lighter limits') : S('app.settings.keys.extend_lt', 'Extend Lighter key'); }
+      if (bH) { bH.hidden = !(hl && hl.expiry && (hl.ready || hl.expired));   /* hidden while oneclick/hl.js HL_EXPIRY is off */ bH.textContent = S('app.settings.keys.extend_hl', 'Extend Hyperliquid key'); }
+    };
+    document.querySelectorAll('#keys [data-ext]').forEach((b) => b.addEventListener('click', async () => {
+      if (b.disabled) return;
+      const t0 = b.textContent; b.disabled = true; b.textContent = S('app.signin.waiting', 'Waiting for your wallet…');
+      const r = await PXT.extend(b.dataset.ext);
+      b.disabled = false; b.textContent = t0;
+      if (r && r.ok) { $('#kMsg').textContent = S('app.settings.keys.extended', 'Done: the key is updated.'); $('#kMsg').className = 't-small'; }   // said once, next to the button
+      else { $('#kMsg').textContent = PXT.codeText(r); $('#kMsg').className = 't-small c-dn'; }
+      put2(await PXT.keys(WS.address).catch(() => null)); lims();
+    }));
+    lims();
     $('#kRm').addEventListener('click', () => {
       PXT.show(`<h2 class="t-h3">${esc(S('app.settings.keys.remove_title', 'Remove keys from this browser'))}</h2>`,
         `<p class="t-body">${esc(S('app.settings.keys.remove_body', ''))}</p><div class="acts"><button class="btn btn--secondary" type="button" data-btn="secondary" data-no>${esc(S('app.positions.auto.cancel', 'Cancel'))}</button><button class="btn btn--danger" type="button" data-btn="danger" data-go>${esc(S('app.settings.keys.remove_confirm', 'Remove keys'))}</button></div>`);
@@ -1325,7 +1377,7 @@
         try { await PXT.forget(WS.address); $('#dlg').close();
           $('#kMsg').innerHTML = `${esc(S('app.settings.keys.removed', ''))} <a class="lnk" href="https://app.hyperliquid.xyz/API" target="_blank" rel="noopener">${esc(S('app.settings.keys.revoke_hl', ''))}</a> · <a class="lnk" href="https://app.lighter.xyz/" target="_blank" rel="noopener">${esc(S('app.settings.keys.revoke_lt', ''))}</a>`;
           toast(S('app.settings.keys.removed', '').split('.')[0] + '.');
-          put2(await PXT.keys(WS.address).catch(() => null));
+          put2(await PXT.keys(WS.address).catch(() => null)); lims();   // u1-keys: the limit lines and Extend go with the keys
         } catch { $('#dlg').close(); $('#kMsg').textContent = S('app.errors.generic', ''); }
       });
     });
@@ -1401,7 +1453,7 @@
     const hot = esc(S('pairs.hot', 'Above the alert level'));
     // c9: the deployer chip leads the second line (with the side tags), as on Live gaps — beside a long name it pushed a third line on phones
     const row = (p) => { const gap = hasGap(p.net), lev = PX.levMax(p), v = perH(p.net), bk = PX.bk(p, ST.pairs);
-      const cell = { m: `<td data-col="m"><span class="mkt">${coin(p)}<span class="nm"><span class="row gap-8"><span class="t-name">${lbw(p)}</span>${p.hot && p.liquid ? `<span class="lidot" data-tip="${hot}">${dot('acc')}</span>` : ''}</span>${gap || bk ? `<span class="row gap-8 nm__l2">${bk}${gap ? legs(p.long) : ''}</span>` : ''}</span></span></td>`,
+      const cell = { m: `<td data-col="m"><span class="mkt">${coin(p)}<span class="nm"><span class="row gap-8"><span class="t-name">${lbw(p)}</span>${p.hot && p.liquid ? `<span class="lidot" data-tip="${hot}">${dot('acc')}</span>` : ''}</span>${gap || bk || p.settle ? `<span class="row gap-8 nm__l2">${bk}${gap && !p.settle ? legs(p.long) : ''}${PX.settleChip(p, 1)}</span>` : ''}</span></span></td>`,
         x: `<td data-col="x" class="r"><span class="t-num">${lev ? lev + '×' : '—'}</span></td>`, h: `<td data-col="h" class="r"><span class="t-num">${pct(p.hl.f)}</span></td>`, l: `<td data-col="l" class="r"><span class="t-num">${pct(p.lt.f)}</span></td>`,
         g: `<td data-col="g" class="r">${gfig(gap ? esc(S('app.alerts.usd_h', '{usd_h} / h', { usd_h: usd(v) })) : '—', gap ? PX.gc(v) : 'c-3', pct(p.net))}</td>`,
         p: `<td data-col="p" class="r"><span class="t-num">${gap ? hrs(p.payback_h) : '—'}</span></td>` };
@@ -1441,7 +1493,7 @@
   }
   function closeBoth(pos) {
     if (!pos) return;
-    const p = byKey()[pos.key] || {};
+    const p = byKey()[pos.key] || (refOk(pos.ref) ? pos.ref : {});   // no live pair and no usable ref: trade.js (h8) shows the manual links
     const long = pos.hl && pos.hl.side === 'long' ? 'hl' : pos.lt && pos.lt.side === 'long' ? 'lt' : p.long;
     const single = pos.paired === false || pos.legs === 1 || !(pos.hl && pos.lt) ? (pos.hl ? 'hl' : 'lt') : null;
     PXT.closeBoth({ ...p, key: pos.key, sym: pos.sym || p.sym, label: pos.label || p.label, cls: p.cls, long, hours_est: pos.hours_est, hl: { ...(p.hl || {}), ...(pos.hl || {}) }, lt: { ...(p.lt || {}), ...(pos.lt || {}) } }, false, single);

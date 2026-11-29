@@ -479,6 +479,30 @@
   let DUPS = { src: null, set: new Set() };
   const dupSet = (pairs) => { if (DUPS.src !== pairs) { const n = {}; (pairs || []).forEach((p) => { const k = labelText(p); n[k] = (n[k] || 0) + 1; }); DUPS = { src: pairs, set: new Set(Object.keys(n).filter((k) => n[k] > 1)) }; } return DUPS.set; };
   const bk = (m, pairs) => { const d = dexOf(m); return d && dupSet(pairs).has(labelText(m)) ? dex(m) : ''; };
+  // u1-guard: a pair's delist / settle event (engine/settle.py, the pair's `settle`) as one line, «Lighter settles OURA · Nov 30 13:00 UTC»
+  // (or «… · time not announced»); settleChip = that line as a warn chip (row = the compact one for table rows), full text in its tip
+  const settleWhen = (at) => (at ? new Date(at * 1000).toLocaleString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) + ' ' + clock(at) : S('settle.when_unknown', 'time not announced'));
+  const settleTxt = (m) => {
+    const s = m && m.settle; if (!s) return '';
+    const v = { venue: VN[s.venue] || s.venue, sym: labelText(m), when: settleWhen(s.at) };
+    if (s.state === 'settled') return S('settle.badge.settled', '{venue} settled {sym}', v);
+    if (s.state === 'settling' || s.state === 'due') return S('settle.badge.settling', '{venue} is settling {sym}', v);
+    if (s.kind === 'reduce_only') return S('settle.badge.reduce_only', '{venue}: {sym} is close-only · {when}', v);
+    return S('settle.badge.' + (s.kind === 'settle' ? 'settle' : 'delist'), '{venue} settles {sym} · {when}', v);
+  };
+  // row: a table row's chip is short (the full line is its tip / accessible name) so a name + deployer chip + it stay on one line:
+  // «Nov 30» (the settle date), «Settling», «Settled», «Close-only», «Delisting» (time not announced)
+  const settleRow = (s) => {
+    if (s.state === 'settled') return esc(S('settle.row.settled', 'Settled'));
+    if (s.state === 'settling' || s.state === 'due') return esc(S('settle.row.settling', 'Settling'));
+    if (s.kind === 'reduce_only') return esc(S('settle.row.reduce_only', 'Close-only'));
+    if (!s.at) return esc(S('settle.row.unknown', 'Delisting'));
+    return esc(S('settle.row.date', '{date}', { date: new Date(s.at * 1000).toLocaleString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) }));
+  };
+  const settleChip = (m, row) => { const t0 = settleTxt(m); if (!t0) return '';
+    // the tip says it plainly: nothing closes from the server
+    const t = m.settle.state === 'settled' ? t0 : t0 + '. ' + S('settle.tip.auto', 'Auto-close works only while this site is open in your browser.');
+    return `<span class="stl${row ? ' stl--row' : ''}${m.settle.state === 'settled' ? ' stl--dn' : ''}" role="img" data-tip="${esc(t)}" aria-label="${esc(t)}"><span>${row ? settleRow(m.settle) : esc(t0)}</span></span>`; };
 
   // ---- the ticket (rail on desktop, sheet on the phone): size per leg, quick sizes, both legs, leverage, what the gap pays now,
   // service rows, one white «Open both legs». The maths is the site's formula: $/h = size × net / 100; margin = size / leverage;
@@ -676,5 +700,5 @@
   const faqItem = (q0, aHtml, open, q = String(q0).trim()) => `<details${open ? ' open' : ''}><summary class="t-h3">${/\$HYDUO/.test(q) ? `<span class="faq__q">${esc(q)}\u2060<span class="faq__tk">${tokenIcon()}</span></span>` : `<span>${esc(q)}</span>`}${ic('plus')}</summary><p class="ans t-body"${open ? '' : ' hidden'}>${aHtml}</p></details>`;
   document.addEventListener('toggle', (e) => { const d = e.target; if (d && d.tagName === 'DETAILS') { const a = d.querySelector(':scope > .ans'); if (a) a.hidden = !d.open; } }, true);
   window.PX = { gc, PUB, config, engineStall, partialTxt, delayNote, venueState, vAge, venueDownTxt, venuesLive, pairStaleTxt, startingTxt, reasonTxt, nowS, say, brand, XH, xUrl, XMARK, GHMARK, GHURL, token, tokenP, gateOpen, caOf, caSlot, addrHtml, copyText, openLine, nbh, hbIn, badge, chipFor, tierName, badgeText, RM, esc, $, $$, S, boot, prefetch, fresh, applyStrings, pct, usd, money, kmoney, hrs, mmss, big, ago, dur, clock, REASON, api, poll,
-    coin, tokenIcon, withToken, dex, dexOf, venue, vname, built, marks, marksH, legs, tag, label, labelText, pairUrl, tradeUrl, VN, CLSN, MARK, brandLink, dot, IC, ic, NEED, TIER_NAME, roll, rollSet, toFunding, countdown, cdWords, motion, loops, store, levMax, takers, dupSet, bk, steady, steadyTxt, spark, chrome, ticket, ticketLive: tkPatch, ticketPreset, tkLev, other, sideWord, chartHtml, statsHtml, TH, faqItem, ovl, whenBooted };
+    coin, tokenIcon, withToken, dex, dexOf, venue, vname, built, marks, marksH, legs, tag, label, labelText, pairUrl, tradeUrl, VN, CLSN, MARK, brandLink, dot, IC, ic, NEED, TIER_NAME, roll, rollSet, toFunding, countdown, cdWords, motion, loops, store, levMax, takers, dupSet, bk, settleTxt, settleChip, settleWhen, steady, steadyTxt, spark, chrome, ticket, ticketLive: tkPatch, ticketPreset, tkLev, other, sideWord, chartHtml, statsHtml, TH, faqItem, ovl, whenBooted };
 })();

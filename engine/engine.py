@@ -35,6 +35,7 @@ import threading
 import time
 
 import pairs as P
+import settle as SETTLE
 import store
 import tokengate
 import venues as V
@@ -207,7 +208,9 @@ class Engine:
 
     def _read_lt(self, now: float):
         self._lt_now = False
-        if now - self._lt_det_at > DETAILS_REFRESH_S or not self._lt_det:
+        # u1-guard: for HOT_S after an announced Lighter delisting time, details every DETAILS_UNKNOWN_S (to see the leg settle soon)
+        every = DETAILS_UNKNOWN_S if SETTLE.hot(now) else DETAILS_REFRESH_S
+        if now - self._lt_det_at > every or not self._lt_det:
             try:
                 self._lt_det = V.lt_details()
                 self._lt_det_at = now
@@ -284,6 +287,15 @@ class Engine:
         for p in built:
             lk[p["key"]] = p
         lk = {k: p for k, p in lk.items() if t - p["read_at"] < LAST_KNOWN_S}
+        # u1-guard: the delist / settle event of each leg (settle.py), on live AND last known pairs (a settled leg leaves the feed, its
+        # pair stays in last_known for the cabinet's «one leg left»). Read from data this cycle already has; never breaks the cycle.
+        hl_del = V.hl_delisted()
+        for p in lk.values():
+            try:
+                p["settle"] = SETTLE.for_pair(p, t, self._lt_det, hl_del)
+            except Exception:
+                p["settle"] = None
+                log.exception("settle %s", p.get("key"))
         with self.lock:
             self.pairs = built
             self.by_key = {p["key"]: p for p in built}
@@ -357,7 +369,8 @@ class Engine:
             if settle:                                # the streak restarts after the window (it counted the previous hour's estimate)
                 self._streak.pop(k, None)
                 continue
-            if self.eligible(p) and self.hot(p) and now - self._last_end.get(k, 0) >= COOLDOWN_S:
+            # u1-guard: a pair with an announced (or done) delisting / settlement / reduce-only leg opens no new alert
+            if self.eligible(p) and self.hot(p) and not p.get("settle") and now - self._last_end.get(k, 0) >= COOLDOWN_S:
                 self._streak[k] = self._streak.get(k, 0) + 1
                 if self._streak[k] >= CONFIRM:
                     self._fire(now, p)

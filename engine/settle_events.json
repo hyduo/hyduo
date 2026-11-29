@@ -1,0 +1,10 @@
+[
+ {
+  "venue": "lt",
+  "market": "OURA",
+  "kind": "delist",
+  "at": "2026-11-30T13:00:00Z",
+  "source": "https://t.me/lighter_announcements/496",
+  "_note": "Lighter Weekly Update, 27.11.2026 22:24 UTC: «The $OURA pre-IPO perp market will be delisted on November 30 at 13:00 UTC ... positions still open at the time of delisting will automatically settle at Lighter's mark price». orderBookDetails had end_timestamp 0 on 29.11, so the time is from this post only."
+ }
+]

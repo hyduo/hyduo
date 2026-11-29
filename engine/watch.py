@@ -266,7 +266,7 @@ def _step_account(c, addr: str, tiers: dict, chats: dict, by_key: dict, pairs: l
         ak = (addr, k)
         if k in opened:
             continue
-        ok = PR.matches(p, pre) and now - _last_end.get(ak, 0) >= E.COOLDOWN_S
+        ok = PR.matches(p, pre) and not p.get("settle") and now - _last_end.get(ak, 0) >= E.COOLDOWN_S   # u1-guard: no new alert on a settling pair
         if first and ok:                          # already matching when the account activated: opens quietly, whatever this pass reads
             quiet.add(k)
         if not p.get("fresh", True):              # a leg not read this cycle: neither count nor reset the streak

@@ -278,6 +278,22 @@ def hedged(addr: str, key: str, max_age_s: float = 86400) -> bool | None:
     return any(r.get("key") == key and r.get("paired") for r in hit[1].get("positions") or [])
 
 
+def legs_by_key(key: str, max_age_s: float = 86400) -> dict[str, set]:
+    """u1-guard, from the cache only (never the network; the engine thread asks): wallet -> the venues ("hl", "lt") on which its last
+    read (<= max_age_s old) showed a leg of this pair. A wallet whose positions this process never read is not in it."""
+    now = time.time()
+    with _cache_lock:
+        hits = list(_cache.items())
+    out: dict[str, set] = {}
+    for addr, (at, doc) in hits:
+        if now - at > max_age_s:
+            continue
+        for r in doc.get("positions") or []:
+            if r.get("key") == key:
+                out.setdefault(addr, set()).update(v for v in ("hl", "lt") if r.get(v))
+    return out
+
+
 def _enrich(rows: list[dict], by_key: dict) -> None:
     """For the cabinet (UX review): price gap between the two marks, liquidation distance per leg, and for a hedged pair the last 24
     SETTLED hours of the spread applied to the leg's notional — an estimate from the exchanges' settled rates, labelled as such
@@ -288,6 +304,11 @@ def _enrich(rows: list[dict], by_key: dict) -> None:
         p = by_key.get(r["key"]) if r["key"] else None
         if p:
             r["px"] = {"hl": p["hl"]["px"], "lt": p["lt"]["px"], "gap_pct": (p["lt"]["px"] - p["hl"]["px"]) / p["hl"]["px"] * 100 if p["hl"]["px"] else None}
+            # u1-guard: the pair's delist / settle event, and the pair's own ids for a close when it is no longer live (a settled leg):
+            # the cabinet closes the remaining leg with these, never with a guessed Lighter market id (a null id reads as market 0, ETH)
+            r["settle"] = p.get("settle")
+            r["ref"] = {"key": p["key"], "sym": p["sym"], "label": p["label"], "cls": p["cls"], "long": p["long"],
+                        "hl": {"name": p["hl"]["name"], "venue": p["hl"]["venue"]}, "lt": {"name": p["lt"]["name"], "id": p["lt"]["id"]}}
         for v in ("hl", "lt"):
             leg = r.get(v)
             if leg and p and leg.get("liq") and p[v]["px"]:

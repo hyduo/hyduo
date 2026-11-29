@@ -28,6 +28,7 @@
     try { D = await PX.fresh(PATH); AT = Date.now() / 1000; }
     catch (e) { if (D) return; if (e.status === 404) missing(await bothLive()); else missing(false); return; }
     let p = D.pair; STALE = null;
+    settleNote(p || D.last, !p && !(D.reason === 'venue_down' && D.last));   // u1-guard: the settle banner, also over a market that left the feed
     if (!p && D.reason === 'venue_down' && D.last) { p = D.last; STALE = staleLine(p); }
     else if (!p) { missing(D.reason === 'not_paired' ? true : D.reason === 'venue_down' ? false : await bothLive()); return; }
     else if (p.stale) STALE = staleLine(p);
@@ -38,7 +39,7 @@
     // why this market sends no alert although it may show a gap — said where the alerts are (thin books, or a gap under the alert line)
     // shown only while no alert is open on this market (an empty list or only ended ones): over an open alert it would contradict the list
     const openA = (D.alerts || []).some((a) => a.ended_at == null);
-    const why = openA ? '' : !p.liquid ? S('pair.rates.thin', '') : hasGap(p) && !p.hot ? S('pair.rates.small', '') : '', pw = $('#palWhy');
+    const why = openA || p.settle ? '' : !p.liquid ? S('pair.rates.thin', '') : hasGap(p) && !p.hot ? S('pair.rates.small', '') : '', pw = $('#palWhy');   // a settling market: the banner says why
     if (pw) { const ok = why && !/^pair\.rates\./.test(why); if (pw.textContent !== (ok ? why : '')) pw.textContent = ok ? why : ''; pw.hidden = !ok; }
     pal();
     pageTk(p);
@@ -58,6 +59,16 @@
     return PX.pairStaleTxt(p);
   }
   async function bothLive() { try { const st = await api('/api/state'); return PX.venuesLive(st, Date.now() / 1000); } catch { return false; } }
+  // u1-guard: one banner above the rates while a leg is announced to delist / settle (or already settled): no new alerts here, and why
+  function settleNote(p, title) {   // title: the event line too, when the head (and its chip) is not drawn
+    let el = $('#pSettle'); const t = p && p.settle ? PX.settleTxt(p) : '';
+    if (!t) { if (el) el.remove(); return; }
+    const s = p.settle, other = s.venue === 'lt' ? 'hl' : 'lt';
+    const body = s.state === 'settled' ? S('settle.pair.settled', "No new alerts on this market. If you still hold the {other} leg, it has no hedge now: close it in Positions.", { other: PX.VN[other] })
+      : S('settle.pair.note', 'No new alerts on this market. Positions still open then close at the mark price, and once one leg is settled the other has no hedge. Close both legs before that: auto-close works only while this site is open in your browser.');
+    if (!el) { el = document.createElement('div'); el.id = 'pSettle'; el.className = 'banner'; el.setAttribute('role', 'status'); const r = $('#rates'); if (r) r.before(el); }
+    put(el, `<div class="stack gap-8">${title ? `<span class="t-ui">${esc(t)}</span>` : ''}<span class="t-body">${esc(body)}</span></div>`);
+  }
   function missing(notFound) {
     const t = notFound ? S('pair.missing', "This market isn't on both exchanges right now.") : S('app.errors.offline', '');
     const p = $('#phdNote'); if (p) { p.innerHTML = `<span class="c-warn">${esc(t)}</span>`; p.dataset.h = ''; }
@@ -75,7 +86,7 @@
     // the class and (on a HIP-3 book) the deployer with its tip; max leverage lives in the stats table and the ticket
     // on the underlying market's weekend a «Market closed» chip joins the class chip; its tip says what that means (the perp still trades)
     const cl = closed(p);
-    put($('#phdTags'), `<span class="tier">${esc(PX.CLSN(p.cls))}</span>${PX.dex(p)}${cl ? `<span class="tier tier--cl" data-tip="${esc(cl)}" role="img" aria-label="${esc(S('pair.closed.tag', 'Weekend') + '. ' + cl)}">${esc(S('pair.closed.tag', 'Weekend'))}</span>` : ''}`);
+    put($('#phdTags'), `<span class="tier">${esc(PX.CLSN(p.cls))}</span>${PX.dex(p)}${PX.settleChip(p)}${cl ? `<span class="tier tier--cl" data-tip="${esc(cl)}" role="img" aria-label="${esc(S('pair.closed.tag', 'Weekend') + '. ' + cl)}">${esc(S('pair.closed.tag', 'Weekend'))}</span>` : ''}`);
     note(p);
   }
   // the head's status line: what the numbers on this page are. Free view = the delay of THIS market (30 min stocks / commodities /
