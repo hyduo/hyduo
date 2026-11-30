@@ -35,6 +35,9 @@
     'roadmap.live.12': [null, ['hl', 'lt']],   // auto-listing: every Hyperliquid market that also trades on Lighter, after a check
     'roadmap.live.13': [null, ['hl', 'lt', 'tg']],   // liquidation alerts: page and browser for everyone, Telegram for Holder+
     'roadmap.next.1.title': [null, ['tg']],   // trade from Telegram
+    'roadmap.next.2.title': [null, ['hl']],   // spot vs perp, both on Hyperliquid
+    'roadmap.next.3.title': [null, ['hl', 'lt']],   // next-hour funding rate
+    'roadmap.next.4.title': [null, ['tg']],   // daily earnings report in Telegram
   };
   PX.chrome('roadmap');
   draw();
