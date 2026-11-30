@@ -299,3 +299,5 @@
 
 
 
+/* class panels on phones: a name longer than the cell wraps inside it instead of running under the $ / h figure */
+@media (max-width:499px){.mk__cls .mkt{min-width:0}.mk__cls .mkt .t-name{white-space:normal;overflow-wrap:anywhere;min-width:0}}

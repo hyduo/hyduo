@@ -130,32 +130,50 @@ def lt_get(path: str, through_block: bool = False):
 
 # ---- Hyperliquid -----------------------------------------------------------------------------------------------------------------------
 
-# HIP-3 dex allowlist. A HIP-3 deployer controls its market's oracle, funding and fees, so a new dex never reaches the feed,
-# alerts, Telegram or one-click by itself: it is logged once and ignored until someone checks it and adds it to FT_HL_DEXES.
-# Default = the dexes that pair with Lighter today (13.11.2026: live perpDexs = xyz, flx, vntl, hyna, km, abcd, cash, para, mkts, io;
-# the 189 pairs on a local run = main 97, xyz 73, io 12, para 7). FT_HL_DEXES="" = the main dex only. The main dex ("") is always read.
-HL_DEXES_DEFAULT = "xyz,io,para"
+# HIP-3 dexes. Every dex in perpDexs is a candidate, none is trusted by name: the engine reads a dex every cycle only while at least one of
+# its markets passes the check (hl_markets below: listed, not halted, a funding rate and a mark price; then pairs.build: a Lighter twin by
+# the same base or an ALIAS, inside the price guard). Dexes that fail it are probed again every DEX_PROBE_S (engine.Engine._qualify).
+# 30.11.2026: perpDexs = xyz, flx, vntl, hyna, km, abcd, cash, para, mkts, io; pass = xyz, io, para (the rest: every market delisted, or
+# mkts:BVIV with no Lighter twin).
+# FT_HL_DEXES is an optional override: unset / "" / "all" = every dex (the default); "xyz,io" = only these; "-flx,-cash" = every dex but
+# these; "none" = the main dex only. The main dex ("") is always read.
 _dex_skipped: set[str] = set()
 
 
-def hl_dex_allow() -> set[str]:
-    return {x.strip().lower() for x in os.environ.get("FT_HL_DEXES", HL_DEXES_DEFAULT).split(",") if x.strip()}
+def hl_dex_filter() -> tuple[str, set[str]]:
+    """(mode, names) from FT_HL_DEXES: ("all", {}), ("allow", {...}), ("deny", {...}) or ("none", {})."""
+    xs = [x.strip().lower() for x in os.environ.get("FT_HL_DEXES", "").split(",") if x.strip()]
+    if not xs or xs == ["all"]:
+        return "all", set()
+    if xs == ["none"]:
+        return "none", set()
+    allow = {x for x in xs if not x.startswith("-")}
+    return ("allow", allow) if allow else ("deny", {x[1:] for x in xs})
+
+
+def hl_dex_allowed(name: str) -> bool:
+    mode, xs = hl_dex_filter()
+    return mode == "all" or (mode == "allow" and name in xs) or (mode == "deny" and name not in xs)
 
 
 def hl_dexes() -> dict:
-    """{"": "Hyperliquid", "xyz": "XYZ", ...}: the main dex and every ALLOWLISTED HIP-3 dex (FT_HL_DEXES) by its published full name."""
+    """{"": "Hyperliquid", "xyz": "XYZ", ...}: the main dex and every HIP-3 dex in perpDexs that FT_HL_DEXES lets through, by its
+    published full name. Whether a dex is READ each cycle is the engine's check, not this list."""
     out = {"": "Hyperliquid"}
-    allow = hl_dex_allow()
     for d in (hl_post({"type": "perpDexs"}) or [])[1:]:
         if isinstance(d, dict) and _DEX.match(str(d.get("name", ""))):
-            if d["name"] not in allow:
+            if not hl_dex_allowed(d["name"]):
                 if d["name"] not in _dex_skipped:
                     _dex_skipped.add(d["name"])
-                    log.warning("hl perpDexs: dex %r is not in FT_HL_DEXES, ignored until added", d["name"])
+                    log.warning("hl perpDexs: dex %r is excluded by FT_HL_DEXES", d["name"])
                 continue
             full = re.sub(r"[^A-Za-z0-9 .&'()-]", "", str(d.get("fullName") or d["name"]))[:40] or d["name"]
             out[d["name"]] = full
     return out
+
+
+# HIP-3 dexes that passed the check on their last probe (engine.Engine._qualify): the dexes a wallet's positions are read on.
+HL_LIVE: set[str] = set()
 
 
 def hl_taker_pct(u: dict, dex: str) -> float:
@@ -179,6 +197,8 @@ def hl_markets(dex: str, venue: str) -> list[dict]:
             continue
         if not _NAME.match(base):
             continue
+        if dex and "midPx" in c and "impactPxs" in c and c["midPx"] is None and c["impactPxs"] is None:
+            continue                                 # HIP-3 haltTrading: the venue says there is no book (every delisted market reads so too)
         fr, px = _f(c.get("funding")), _f(c.get("markPx"))
         if fr is None or not px or px <= 0:
             continue

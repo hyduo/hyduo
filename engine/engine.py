@@ -19,8 +19,9 @@ Data resilience:
   confirm    «flipped» needs END_CYCLES reads in a row with the gap reversed, like «faded» (S2); a one-read reversal ends nothing.
   restart    cooldowns come back from the alerts table (MAX(ended_at) per key), so a restart never re-fires a pair inside COOLDOWN_S (S3).
              Streaks and end counters start from zero on purpose: that can only delay a fire or an end, never repeat one.
-  dexes      every allowlisted dex is read every cycle and has its own health in `dex` (S4/S5). A dex that fails keeps its last good markets
-             for STALE_S (its pairs carry fresh=False; the API marks them stale), its alerts end only after DEX_GONE_S of silence.
+  dexes      every HIP-3 dex that passed the check (_qualify) is read every cycle and has its own health in `dex` (S4/S5). A dex that fails
+             keeps its last good markets for STALE_S (its pairs carry fresh=False; the API marks them stale), its alerts end only after
+             DEX_GONE_S of silence. Every other dex in perpDexs is read once per DEX_PROBE_S and costs nothing in between.
   sanity     a dex answering 0 markets, or under MIN_SHARE of its last good count, is a failed read (S10); a Lighter stream under LT_MIN_SHARE
              of the last good count is incomplete and falls back to REST, a short REST list is a failed read (S9). A short count becomes the
              new normal only after SHORT_ACCEPT_CYCLES short reads in a row (a real delisting).
@@ -64,6 +65,8 @@ COOLDOWN_S = 1800
 STALE_S = 180
 DEX_GONE_S = 3600                             # a whole dex unread this long -> its open alerts end as "market gone"
 DEX_REFRESH_S = 600
+DEX_PROBE_S = _env("FT_DEX_PROBE_S", 1800)    # a HIP-3 dex that did not pass the check is read again this often; a live one re-checked as often
+PROBE_RETRIES = 3                             # a check read that fails (not answered) is retried next cycle this many times
 DETAILS_REFRESH_S = 300
 DETAILS_UNKNOWN_S = 60                        # a symbol on the stream that orderBookDetails does not know: refresh them this soon (M7)
 HIST_H = 24
@@ -130,6 +133,12 @@ class Engine:
         self._hl_names: set[str] = set()              # every HL market name read in THIS cycle (for «not matched»)
         self._dexes: dict[str, str] = {"": "Hyperliquid"}
         self._dexes_at = 0.0
+        self._live_dex: set[str] = set()              # HIP-3 dexes that passed the check: read every cycle
+        self._probe: dict[str, tuple] = {}            # dex -> (markets, read_at) read THIS cycle for the check, not live yet
+        self._probed_at: dict[str, float] = {}        # dex -> its last completed check
+        self._probed_n: dict[str, int] = {}           # dex -> market count of its last failed check (for the log)
+        self._probe_err: dict[str, int] = {}          # dex -> check reads failed in a row
+        self._recheck_at = 0.0                        # last re-check of the live dexes
         self._lt_stats: dict = {}
         self._bn: dict = {}                          # Binance: a third rate on the HL↔LT pairs (option, 17.11)
         self._bn_at = 0.0
@@ -168,7 +177,9 @@ class Engine:
                 log.warning("hl perpDexs: %s", e)
         errs = []
         self._hl_now = set()
-        for dx in list(self._dexes):                  # every allowlisted dex, every cycle (one failed fetch cost 10 min)
+        self._probe = {}
+        self._live_dex &= set(self._dexes)            # a dex gone from perpDexs or excluded by FT_HL_DEXES is no longer read
+        for dx in [""] + sorted(self._live_dex):      # every live dex, every cycle (one failed fetch cost 10 min)
             name = self._dexes.get(dx, dx)
             st = self.dex.setdefault(dx, {"name": name, "ok_at": 0.0, "err": None, "markets": 0, "live": False})
             st["name"] = name
@@ -189,8 +200,19 @@ class Engine:
                 code = "rate_limited" if isinstance(e, V.RateLimited) else str(e).split(":", 1)[0] if str(e).startswith(("empty", "short")) else "down"
                 st.update(err=code, live=False)
                 errs.append(f"{dx or 'main'}: {e}")
-        for dx in list(self.dex):                     # a dex taken off the allowlist: no health, no markets (its _hl_at stays for DEX_GONE_S)
-            if dx not in self._dexes:
+        for dx in sorted(self._dexes):                # the check: dexes not live yet, once per DEX_PROBE_S (_qualify decides)
+            if dx and dx not in self._live_dex and now - self._probed_at.get(dx, 0.0) > DEX_PROBE_S:
+                try:
+                    self._probe[dx] = (V.hl_markets(dx, self._dexes[dx]), time.time())
+                except V.RateLimited:
+                    pass                              # not checked: tried again next cycle
+                except Exception as e:                # tried again next cycle, after PROBE_RETRIES failures in a row at the next check
+                    self._probe_err[dx] = self._probe_err.get(dx, 0) + 1
+                    if self._probe_err[dx] >= PROBE_RETRIES:
+                        self._probed_at[dx], self._probe_err[dx] = now, 0
+                    log.info("hl dex %r: check read failed: %s", dx, e)
+        for dx in list(self.dex):                     # a dex no longer live: no health, no markets (its _hl_at stays for DEX_GONE_S)
+            if dx and dx not in self._live_dex:
                 self.dex.pop(dx, None)
                 self._hl.pop(dx, None)
         if errs:
@@ -200,8 +222,48 @@ class Engine:
             self.venue["hl"]["ok_at"] = self._hl_at[""]
         self.venue["hl"]["live"] = main_now
         self.venue["hl"]["err"] = None if not errs else ("partial" if main_now else "down")
-        self.venue["hl"]["markets_last"] = sum(self._hl_good_n.get(dx, 0) for dx in self._dexes)
+        self.venue["hl"]["markets_last"] = sum(self._hl_good_n.get(dx, 0) for dx in {""} | self._live_dex)
         self._hl_names = {m["name"] for dx in self._hl_now for m in self._hl.get(dx, [])}
+
+    def _qualify(self, now: float):
+        """The HIP-3 check, against this cycle's Lighter read: a dex is live while at least one of its markets pairs (hl_markets keeps only
+        listed, trading markets with a funding rate and a mark price; pairs.build needs a Lighter twin inside the price guard). A dex read
+        for the check that passes joins this very cycle; one that does not is read again after DEX_PROBE_S. Every DEX_PROBE_S the live dexes
+        read in this cycle are checked again, and a dex with no pair left stops being read. Without a Lighter read nothing is decided."""
+        if not self._lt_now or not self._lt_stats:
+            return
+        for dx, (ms, t) in self._probe.items():
+            self._probed_at[dx] = now
+            self._probe_err.pop(dx, None)
+            n = len(P.build(ms, self._lt_stats, self._lt_det, REF_SIZE)) if ms else 0
+            if not n:
+                if self._probed_n.get(dx) != len(ms):      # logged when the count changes, not every check
+                    log.info("hl dex %r: %d markets, none pairs with Lighter: not read until the next check", dx, len(ms))
+                self._probed_n[dx] = len(ms)
+                continue
+            name = self._dexes.get(dx, dx)
+            self._live_dex.add(dx)
+            self._hl[dx], self._hl_at[dx], self._hl_good_n[dx] = ms, t, len(ms)
+            self._hl_short.pop(dx, None)
+            self._hl_now.add(dx)
+            self.dex[dx] = {"name": name, "ok_at": t, "err": None, "markets": len(ms), "live": True}
+            self._hl_names |= {m["name"] for m in ms}
+            self.venue["hl"]["markets_last"] += len(ms)
+            log.info("hl dex %r (%s): %d markets, %d pairs with Lighter: read every cycle", dx, name, len(ms), n)
+        self._probe = {}
+        if now - self._recheck_at > DEX_PROBE_S:
+            self._recheck_at = now
+            for dx in sorted(self._live_dex):         # read fine with no pair left, or answering 0 markets (a dex that is down stays)
+                if (dx in self._hl_now and not P.build(self._hl.get(dx, []), self._lt_stats, self._lt_det, REF_SIZE)) or (
+                        dx not in self._hl_now and (self.dex.get(dx) or {}).get("err") == "empty"):
+                    self._live_dex.discard(dx)
+                    self._probed_at[dx] = now
+                    self.dex.pop(dx, None)
+                    self._hl.pop(dx, None)
+                    self._hl_now.discard(dx)
+                    log.info("hl dex %r: no market pairs with Lighter any more: not read until the next check", dx)
+        V.HL_LIVE.clear()
+        V.HL_LIVE.update(self._live_dex)
 
     def _lt_base(self) -> int:
         return self._lt_good_n or sum(1 for d in self._lt_det.values() if d.get("active"))
@@ -267,6 +329,7 @@ class Engine:
         now = time.time()
         self._read_hl(now)
         self._read_lt(now)
+        self._qualify(now)
         self._read_bn()
         t = time.time()                              # staleness at publication, not at the cycle's start (M2: a 50 s cycle published 226 s data)
         hl_fresh = t - self.venue["hl"]["ok_at"] < STALE_S

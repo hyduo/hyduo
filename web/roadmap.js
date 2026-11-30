@@ -1,4 +1,4 @@
-/* Roadmap (/roadmap) — two groups from strings.json: Live (roadmap.live.1…11, done: filled check disc) and Next (roadmap.next.N.title /
+/* Roadmap (/roadmap) — two groups from strings.json: Live (roadmap.live.1…13, done: filled check disc) and Next (roadmap.next.N.title /
  * .body, dashed ring with an arrow). The words are baked into the HTML (build-strings-js); this script adds, per item, from an explicit
  * map (not from the words): the tier the feature needs (Holder / Whale chip under the words, same rule as FAQ «What does $HYDUO give me?») and the marks of
  * what it runs on — Hyperliquid and Lighter, Telegram, GitHub, Elysium and the $HYDUO coin. Every mark is one size and one treatment:
@@ -32,9 +32,9 @@
     'roadmap.live.9': [null, ['api']],
     'roadmap.live.10': ['whale', ['lt', 'hl']],   // keys on a leash: one click = Whale
     'roadmap.live.11': [null, ['lt', 'hl', 'tg']],   // delisting guard: chips for everyone, Telegram for Holder+, auto-close for Whale
-    'roadmap.next.1.title': [null, ['hl', 'lt']],
-    'roadmap.next.2.title': [null, ['tg']],
-    'roadmap.next.3.title': [null, ['hl', 'lt']],
+    'roadmap.live.12': [null, ['hl', 'lt']],   // auto-listing: every Hyperliquid market that also trades on Lighter, after a check
+    'roadmap.live.13': [null, ['hl', 'lt', 'tg']],   // liquidation alerts: page and browser for everyone, Telegram for Holder+
+    'roadmap.next.1.title': [null, ['tg']],   // trade from Telegram
   };
   PX.chrome('roadmap');
   draw();

@@ -81,7 +81,7 @@
       if ((was === 'in' && s.status !== 'in') || (wasAddr && s.address && wasAddr !== s.address)) PXT.signOut();
       renderAtop(); renderSide(); banners();
       if (s.status === 'in' && was !== 'in') { loadMe(); if (ss.get(autoKey()) === '1') setTimeout(() => autoSet(true), 3000); }
-      if (s.status !== 'in' && was === 'in') { ME = PRESETS = POS = TGS = POS_PART = null; ME_ERR = PR_ERR = false; alertsSrc = 'public'; sel = ED = null; autoSet(false); renderView(); }
+      if (s.status !== 'in' && was === 'in') { ME = PRESETS = POS = TGS = POS_PART = LQ = null; ME_ERR = PR_ERR = LQ_ERR = false; alertsSrc = 'public'; sel = ED = null; autoSet(false); renderView(); }
       if (s.status === 'unconfigured' && was !== 'unconfigured') toast(S('app.signin.unconfigured', "Sign-in isn't set up yet."));
     });
     $('#side').setAttribute('aria-label', S('a11y.nav.sidebar', 'App menu'));
@@ -95,7 +95,8 @@
     PX.countdown('.cd');
     poll(loadState, 30e3);
     poll(loadAlerts, 15e3);
-    poll(() => (signedIn() && (view === 'alerts' || view === 'positions') ? loadPositions() : null), 60e3);
+    // positions: on Live gaps and Positions, and in every other view while a leg with a liquidation price is known (u2-liq alerts)
+    poll(() => (signedIn() && (view === 'alerts' || view === 'positions' || liqLegs().length) ? loadPositions() : null), 60e3);
     addEventListener('popstate', () => { view = viewFromPath(); renderAll(); setTitle(); });
     const lay = () => [narrow(), roomy(), desk(), innerWidth >= 1440].join(); let wasN = lay(), rzF = 0; addEventListener('resize', () => { cancelAnimationFrame(rzF); rzF = requestAnimationFrame(() => { if (lay() !== wasN) { wasN = lay(); renderAtop(); renderTabbar(); renderView(); } else fitAtop(); }); }, { passive: true });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitAtop);
@@ -169,20 +170,21 @@
     // presets that didn't load are an error with Retry, never a made-up «My preset» (Save there would create a stray preset)
     try { const p = await (pre ? pre.pr : W.call('/api/me/presets')); PRESETS = Array.isArray(p) ? p : (p && p.presets) || []; PR_ERR = false; } catch { PRESETS = null; PR_ERR = true; }
     sel = main() ? main().id : null; ED = null;
-    renderAll(); if (alertsSrc !== 'me') loadAlerts(); if (!(posP || (POS_ADDR === WS.address && Date.now() - POS_T < 15e3))) loadPositions(); loadTg();
+    renderAll(); if (alertsSrc !== 'me') loadAlerts(); if (!(posP || (POS_ADDR === WS.address && Date.now() - POS_T < 15e3))) loadPositions(); loadTg(); loadLiq();
   }
   let posP = null, POS_ADDR = null, POS_T = 0;
   function loadPositions() { if (posP) return posP; posP = loadPositions0().finally(() => { posP = null; }); return posP; }
   async function loadPositions0() {
     if (!signedIn()) return;
     POS_ADDR = WS.address; POS_T = Date.now();
+    let posOk = false;
     try {
       const pre = POS0; POS0 = null;
       const r = await (pre || W.call('/api/me/positions')); POS = Array.isArray(r) ? r : (r && r.positions) || [];
       const bad = (r && Array.isArray(r.errors) ? r.errors : []).map((x) => (typeof x === 'string' ? x : x && (x.venue || x.name)) || '').filter(Boolean);
       POS_AT = (r && +r.at) || Date.now() / 1000;
       POS_ERR = bad.length ? { venues: bad } : null;
-      POS_PART = bad.length ? bad : null;
+      POS_PART = bad.length ? bad : null; posOk = true;
     } catch (e) {
       if (e && e.status === 429) { const ra = Math.max(5, +(e.body && e.body.retry_after) || 30); setTimeout(() => { if (signedIn()) loadPositions(); }, ra * 1000); if (!POS) POS_ERR = { venues: [], busy: ra, until: Date.now() + ra * 1000 }; fillPositions(); return; }
       if (e && e.status === 503) { setTimeout(() => { if (signedIn()) loadPositions(); }, 15e3); }
@@ -191,6 +193,7 @@
     }
     fillPositions(); fillStrips(); renderSide();
     closeFromLink();
+    if (posOk) { try { liqCheck(); } catch { /* an alert never stands in the way of the page */ } }
   }
   let closedFromLink = false;
   function closeFromLink() {
@@ -252,6 +255,7 @@
       <div class="sgrp"><span class="t-label">${esc(S('app2.nav.group.mine', 'Yours'))}</span>${item('positions', 'app2.nav.positions', 'Positions', posN)}${item('presets', 'app.nav.presets', 'Presets')}${item('telegram', 'app.nav.telegram', 'Telegram')}${item('settings', 'app2.nav.settings', 'Settings')}</div>
       <div class="sgrp"><span class="t-label">${esc(S('app2.nav.group.help', 'Help'))}</span>${item('how', 'app2.nav.how', 'How it works')}${item('token', 'nav.token', 'Token')}${item('faq', 'nav.faq', 'FAQ')}</div>
       ${tierCard()}`);
+    if (desk() && !$('#side [data-liq]')) liqBanner();
   }
   // the tier card under the menu: before launch the words only (the chip itself lives in the top bar); after launch tier, value, progress
   function tierCard() {
@@ -343,6 +347,7 @@
     // settle window, engine stall and «starting up» live in the page-head lines (#vs, #sub), which keep their room: no banner lands late
     banner('delay', 'warn', ST && boardView() ? PX.delayNote(ST) : '');
     banner('paused', 'warn', ME && ME.gate === 'on' && ST && ST.token && ST.token.price == null && PX.token().ca ? S('app.errors.price_paused', 'The $HYDUO price cannot be read right now, so tiers are paused.') : '');
+    liqBanner();
   }
   // one thin line per banner (≤ 56 px on desktop): words on the left, the action on the right. Signed out with the Free delay = one
   // banner: the delay line carries the Sign in button (the sign-in plate and the Free-view plate were two tall plates before)
@@ -1025,7 +1030,8 @@
     // a liquidation price keeps its integer zeros ($41,000, never «$41»); 5 significant digits, trailing zeros trimmed only after the point
     const liqFmt = (x) => { x = +x; if (!isFinite(x)) return '—'; if (Math.abs(x) >= 1000) return x.toLocaleString('en-US', { maximumFractionDigits: 2 });
       let t = x.toPrecision(5); if (/e/i.test(t)) t = String(x); return t.includes('.') ? t.replace(/0+$/, '').replace(/\.$/, '') : t; };
-    const legLine = (v) => { const g = p[v], d = g.liq_dist_pct; const dc = d != null && isFinite(+d) ? (Math.abs(+d) < 5 ? ' c-dn' : Math.abs(+d) < 10 ? ' c-warn' : '') : ''; return `<div class="legline"><div class="row">${tag(g.side)}${PX.vname(v)}</div><span class="t-small${dc}">${g.liq ? esc(S('app.positions.liq_line', 'Liquidation price {price} · {pct}% away', { price: '$' + liqFmt(g.liq), pct: d != null ? Math.abs(+d).toFixed(1) : '—' })) : '—'}</span></div>`; };
+    const lvA = lqLevels(), lvLo = Math.min(...lvA), lvHi = Math.max(...lvA);   // red under the lowest alert level, amber under the highest (default 5 / 10)
+    const legLine = (v) => { const g = p[v], d = g.liq_dist_pct; const dc = d != null && isFinite(+d) ? (Math.abs(+d) <= lvLo ? ' c-dn' : Math.abs(+d) <= lvHi ? ' c-warn' : '') : ''; return `<div class="legline"><div class="row">${tag(g.side)}${PX.vname(v)}</div><span class="t-small${dc}">${g.liq ? esc(S('app.positions.liq_line', 'Liquidation price {price} · {pct}% away', { price: '$' + liqFmt(g.liq), pct: d != null ? Math.abs(+d).toFixed(1) : '—' })) : '—'}</span></div>`; };
     // the server sends the market's last 24 settled hours (engine/positions.py: a 24 h window, not «since open»): the summary sums that
     // window, capped at 24, and says so — «Last {n} h», never «All 24 h» over a pair held longer (the label = what is summed)
     const hrsAll = (p.hours_est || []).slice(-24).reverse(), hrsEst = hrsAll.slice(0, 6), hrsTot = hrsAll.reduce((t, h) => t + (+h.usd || 0), 0);
@@ -1237,7 +1243,7 @@
     const fP = (x) => (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(+x || 0).toFixed(4);
     const fU = (x) => usd(+x || 0);
     const msg = (a) => { const pr = (signedIn() && main()) || defaultPreset(), pp = byKey()[a.key] || {}, st = pp.stab, net = alertNet(a), hv = a.hl_venue || (pp.hl && pp.hl.venue) || 'Hyperliquid';
-      const vn = (v) => (v === 'lt' ? 'Lighter' : hv === 'Hyperliquid' ? 'Hyperliquid' : 'Hyperliquid · ' + hv), pb = a.payback_h_now ?? a.payback_h;
+      const vn = (v) => (v === 'lt' ? 'Lighter' : 'Hyperliquid'), pb = a.payback_h_now ?? a.payback_h;   // only the two exchanges, never a HIP-3 deployer
       return S('tg.alert', '{sym}', { sym: a.sym || PX.labelText(a), long_venue: vn(a.long), short_venue: vn(PX.other(a.long)), hl_rate: fP(a.last_f_hl ?? a.f_hl), lt_rate: fP(a.last_f_lt ?? a.f_lt), net_pct_h: fP(net),
         usd_h: fU((+pr.size_usd || PX.PUB) * net / 100), size: fU(+pr.size_usd || PX.PUB), payback_h: pb != null && isFinite(pb) ? (+pb).toFixed(1) : '\u0001', held: st && st.hours ? st.held : '\u0001', preset: pr.name || S('app.presets.default_name', 'My preset') }).split('\n').filter((l) => !l.includes('\u0001')).join('\n'); };
     const body3 = (a) => { const bl = msg(a).split(/\n\s*\n/), first = bl[0].split('\n');
@@ -1295,9 +1301,11 @@
         <div class="acts"><button class="btn btn--primary" type="button" data-btn="primary" id="kOn" hidden>${esc(S('app.setup.title', 'Turn on one click'))}</button><button class="btn btn--secondary" type="button" data-btn="secondary" data-ext="hl" hidden></button><button class="btn btn--secondary" type="button" data-btn="secondary" data-ext="lt" hidden></button><button class="btn btn--bare" type="button" data-btn="bare" id="kRm">${esc(S('app.settings.keys.remove', 'Remove keys from this browser'))}</button></div><p class="t-small" id="kMsg"></p>`, 'keys') : '')
       + sec(S('app.settings.funds.title', 'Funds'), `<p class="t-body c-2">${esc(S('app.settings.funds.body', ''))}</p><dl class="kv kv--mid">${linkRow('hl', 'app.settings.funds.hl')}${linkRow('lt', 'app.settings.funds.lt')}</dl>`)
       + sec(S('app.settings.tier.title', 'Tier'), tierRows + `<a class="t-ui lnk" href="/token" style="align-self:flex-start">${esc(S('app.tier.cta', 'See tiers'))}<span class="ar" aria-hidden="true">→</span></a>`)
+      + (signedIn() ? `<section class="panelx" id="setLiq">${liqSecHtml()}</section>` : '')
       + sec(S('app.settings.telegram.title', 'Telegram'), tgCardHtml(), 'setTg');
     const o = $('[data-out]', el); if (o) o.addEventListener('click', () => W.signOut());
     if ($('#keys')) keysBlock();
+    bindLiq(); if (signedIn() && LQ) loadLiq();     // the Telegram row reads a fresh tg_ok (linked a moment ago on the Telegram page)
     ltAccount();
   }
   // the Telegram card of Settings: linked / not linked / signed out (Sign in, not a link to the Telegram page) / the bot paused
@@ -1507,13 +1515,187 @@
     if (a) { selId = a.id; fillAlerts(false); openBoth(a); } else if (p) { pinKey = key; fillAlerts(false); } if (!a && p) openBoth({ key: p.key, sym: p.sym, label: p.label, cls: p.cls, long: p.long, net: p.net, payback_h: p.payback_h, hl_venue: p.hl.venue, ended_at: null });
   }
 
+  // ---- liquidation alerts (u2-liq): engine/liq.py's rules on this tab's own /api/me/positions reads (the server computes liq_dist_pct
+  // per leg with its own mark). A leg at or under an armed level fires once (the lowest level crossed; it and the higher ones disarm), a
+  // level re-arms at level + max(1, 20 % of it), a crossing inside 30 min of that level's last alert waits. State per wallet in
+  // localStorage, so a reload repeats nothing. Fire = a toast, plus a browser Notification while the tab is hidden (only after the person
+  // turned it on in Settings: permission is asked on that click, never on load). The banner shows while any leg is under the highest level.
+  const LQ_DEF = [10, 5], LQ_CD = 1800, LQ_MIN = 1, LQ_MAX = 50, LQ_STEP = 0.5;
+  let LQ = null, LQ_ERR = false, LQ_ED = null;
+  const lqLevels = () => { const l = LQ && Array.isArray(LQ.levels) && LQ.levels.length ? LQ.levels : LQ_DEF; return l.map(Number).filter((x) => isFinite(x) && x > 0).sort((a, b) => b - a); };
+  const lqMargin = (L) => Math.max(1, L * 0.2);
+  const lqKey = () => 'hd.liq.' + String(WS.address || '').toLowerCase();
+  const lqNotifyOn = () => !!store.get('hd.liq.notify', false) && 'Notification' in window && Notification.permission === 'granted';
+  async function loadLiq() {
+    if (!signedIn()) return;
+    try { LQ = await W.call('/api/me/liq'); LQ_ERR = false; } catch { LQ = null; LQ_ERR = true; }
+    if (!(LQ_ED && LQ_ED._touched)) { LQ_ED = null; liqSec(); } else liqRows();
+    liqCheck();
+  }
+  function liqLegs() {
+    const out = [];
+    (POS || []).forEach((p) => { if (!p || !p.key) return; ['hl', 'lt'].forEach((v) => { const g = p[v], d = g && +g.liq_dist_pct;
+      if (g && g.side && +g.liq > 0 && g.liq_dist_pct != null && isFinite(d)) out.push({ id: `${p.key}|${v}|${g.side}`, p, v, side: g.side, d: Math.abs(d) }); }); });
+    return out;
+  }
+  function lqCross(st, d, lv, now) {
+    Object.keys(st).forEach((k) => { if (!lv.includes(+k)) delete st[k]; });
+    const asc = [...lv].sort((a, b) => a - b);
+    asc.forEach((L) => { const s = st[L] || (st[L] = { armed: true, at: null }); if (!s.armed && d >= L + lqMargin(L)) s.armed = true; });
+    const due = asc.filter((L) => d <= L && st[L].armed && (st[L].at == null || now - st[L].at >= LQ_CD));
+    if (!due.length) return null;
+    asc.forEach((M) => { if (M >= due[0]) st[M] = { armed: false, at: now }; });
+    return due[0];
+  }
+  const lqText = (g) => S('app.liq.near', '{sym} · {side} on {venue} is {pct}% from liquidation', { sym: PX.labelText(g.p), side: PX.sideWord(g.side), venue: VN[g.v], pct: g.d.toFixed(1) });
+  function liqCheck() {
+    if (!signedIn() || !POS || (LQ == null && !LQ_ERR)) return;      // levels not loaded yet: wait for them (never fire on the defaults by mistake)
+    const all = store.get(lqKey(), {}) || {}, lv = lqLevels(), now = Date.now() / 1000, keep = {}, hits = [];
+    const legs = liqLegs();
+    legs.forEach((g) => { const st = all[g.id] && typeof all[g.id] === 'object' ? all[g.id] : {}; const L = lqCross(st, g.d, lv, now); if (L != null) hits.push({ ...g, L }); keep[g.id] = st; });
+    if (POS_PART) Object.keys(all).forEach((id) => { if (!(id in keep)) keep[id] = all[id]; });   // a venue that didn't answer keeps its legs' state
+    store.set(lqKey(), keep);
+    if (hits.length) store.del(lqXKey());                            // a new crossing shows the closed strip again
+    liqBanner();
+    const shown = ((document.querySelector('[data-liq]') || {}).dataset || {}).leg;
+    hits.forEach((g) => {
+      if (g.id !== shown) toast(lqText(g), g.p);                      // the strip already says it for its own leg: no second line
+
+      if (document.visibilityState !== 'visible' && lqNotifyOn()) {
+        try {
+          const n = new Notification(S('app.liq.notify_title', '{sym} · {pct}% from liquidation', { sym: PX.labelText(g.p), pct: g.d.toFixed(1) }),
+            { body: S('app.liq.notify_body', '{side} on {venue}. Your alert level: {level}%.', { side: PX.sideWord(g.side), venue: VN[g.v], level: g.L }), tag: 'liq-' + g.id, icon: '/favicon-32.png' });
+          n.onclick = () => { try { focus(); } catch { /* the browser decides */ } go('positions'); n.close(); };
+        } catch { /* a browser that only shows notifications from a service worker: the toast and the banner stay */ }
+      }
+    });
+  }
+  // the strip. ≥ 1024: the last block of the side menu's column (in its own flow under the menu: it moves nothing in the page and covers
+  // no menu item). < 1024: the last of the toasts' fixed stack (same offsets above the tab bar / trade bar), and while it shows the page
+  // end gets its height as padding (#main --liq-h), so nothing stays under it; only the page end grows, nothing above moves.
+  // On Positions it gives a count (each leg's distance is in its own row there); elsewhere the nearest leg. Closed with its ×: stays
+  // closed until every leg is back above the highest level + its margin; a new crossing shows it again.
+  const lqXKey = () => 'hd.liq.x.' + String(WS.address || '').toLowerCase();
+  function lqReserve() {
+    const m = $('#main'), el = $('#toasts [data-liq]'); if (!m) return;
+    let h = 0;
+    if (el && !desk()) { const r = el.getBoundingClientRect(), pb = parseFloat(getComputedStyle(document.body).paddingBottom) || 0; h = Math.max(0, Math.ceil(innerHeight - r.top + 16 - pb)); }
+    const v = h + 'px'; if (m.style.getPropertyValue('--liq-h') !== v) m.style.setProperty('--liq-h', v);
+  }
+  // ≥ 1024 the toasts stand in the menu's column: their stack never reaches above the menu's last block (older ones are cut at the top)
+  function toastRoom() {
+    const box = $('#toasts'), sd = $('#side'); if (!box) return;
+    if (!desk() || !sd) { box.style.maxHeight = ''; return; }
+    const b = parseFloat(getComputedStyle(box).bottom) || 16, room = Math.max(0, Math.floor(innerHeight - b - sd.getBoundingClientRect().bottom - 16));
+    box.style.maxHeight = (room < 72 ? 0 : room) + 'px';             // no room for one whole toast: none (never a cut sliver)
+  }
+  addEventListener('resize', () => requestAnimationFrame(() => { liqBanner(); toastRoom(); }), { passive: true });
+  function liqBanner() {
+    const box = $('#toasts'); if (!box) return;
+    const host = desk() ? $('#side') : box; if (!host) return;
+    let el = document.querySelector('[data-liq]');
+    if (el && el.parentNode !== host) { el.remove(); el = null; }
+    const lv = lqLevels(), hi = Math.max(...lv), lo = Math.min(...lv);
+    const legs = signedIn() && POS && !(LQ == null && !LQ_ERR) ? liqLegs() : [];
+    if (legs.length && legs.every((g) => g.d >= hi + lqMargin(hi))) store.del(lqXKey());
+    const near = !store.get(lqXKey(), false) ? legs.filter((g) => g.d <= hi).sort((a, b) => a.d - b.d) : [];
+    if (!near.length) { if (el) { el.remove(); lqReserve(); toastRoom(); } return; }
+    const onPos = view === 'positions', x = `<button class="btn btn--bare" type="button" data-btn="bare" data-lqx aria-label="${esc(S('app.liq.close', 'Close this alert'))}">${ic('close')}</button>`;
+    const head = onPos ? `<span class="lidot t-small">${dot(near[0].d <= lo ? 'dn' : 'warn')}</span><span class="t-small c-1 tlq__t">${esc(near.length === 1 ? S('app.liq.count_one', '1 leg near liquidation') : S('app.liq.count', '{n} legs near liquidation', { n: near.length }))}</span>`
+      : `${coin(near[0].p)}<span class="t-small c-1 tlq__t">${esc(lqText(near[0]))}</span>`;
+    const html = onPos ? `<div class="row gap-12 tlq__h">${head}${x}</div>`
+      : `<div class="row gap-12 tlq__h">${head}</div><div class="row gap-12 tlq__f"><a class="t-ui lnk" href="/app/positions" data-view="positions">${esc(S('app.liq.see', 'See positions'))}</a>${x}</div>`;
+    if (!el) { el = document.createElement('div'); el.dataset.liq = '1'; el.setAttribute('role', 'status'); host.appendChild(el); }
+    el.dataset.leg = onPos ? '' : near[0].id;
+    el.className = 'toast toast--liq on ' + (host === box ? '' : 'toast--side ') + (near[0].d <= lo ? 'is-dn' : 'is-warn');
+    if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; const b = $('[data-lqx]', el); if (b) b.addEventListener('click', () => {
+      store.set(lqXKey(), true); liqBanner();
+      const h = $('#main h1') || $('#main'); if (h) { if (!h.hasAttribute('tabindex')) h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); } }); }
+    requestAnimationFrame(() => { lqReserve(); toastRoom(); });
+  }
+  // Settings: the levels (two fields; the second may be left empty), where the alerts go, Save
+  function liqNotifRow() {
+    const has = 'Notification' in window, perm = has ? Notification.permission : 'denied', on = lqNotifyOn();
+    const st = !has ? S('app.settings.liq.browser_none', "This browser doesn't show notifications from websites.") : perm === 'denied' ? S('app.settings.liq.browser_blocked', 'Blocked for this site in your browser settings.')
+      : on ? S('app.settings.liq.browser_on', 'On in this browser while Hyduo is open in a tab.') : S('app.settings.liq.browser_off', 'Off in this browser.');
+    const btn = !has || perm === 'denied' ? '' : `<button class="btn btn--secondary" type="button" data-btn="secondary" data-lqn="${on ? 'off' : 'on'}">${esc(on ? S('app.settings.liq.browser_disable', 'Turn off') : S('app.settings.liq.browser_enable', 'Turn on'))}</button>`;
+    return `<div class="stack gap-8"><span class="t-ui">${esc(S('app.settings.liq.browser', 'Browser notifications'))}</span><span class="t-small">${esc(st)}</span></div>${btn}`;
+  }
+  function liqTgRow() {
+    const tgOff = !!(CFG.features && CFG.features.telegram === false), ok = !!(LQ && LQ.tg_ok), linked = !!(TGS && TGS.linked), on = LQ_ED ? !!LQ_ED.tg : !(LQ && LQ.tg === false);
+    const free = gate() !== 'open' && tier() === 'free';
+    const st = tgOff ? S('app.telegram.unavailable', "The Telegram bot can't be reached right now. Every alert still shows up here on the site.")
+      : ok ? (on ? S('app.settings.liq.tg_on', 'When Hyduo is closed, the bot checks your legs every 1–2 minutes.') : S('app.settings.liq.tg_off', 'Off: these alerts stay on the site.'))
+      : free ? S('app.settings.liq.tg_gate', 'Telegram needs Holder: $50 of $HYDUO.') : S('app.settings.liq.tg_link', 'Once Telegram is linked, the bot sends these when Hyduo is closed.');
+    const act = tgOff ? '' : ok ? `<button class="switch" type="button" data-btn="switch" role="switch" aria-checked="${on}" data-lqtg aria-label="${esc(S('app.settings.liq.tg', 'Telegram'))}"><span><i></i></span></button>`
+      : free || linked ? '' : `<a class="btn btn--secondary" data-btn="secondary" href="/app/telegram" data-view="telegram">${esc(S('app.settings.telegram.cta', 'Link Telegram'))}</a>`;
+    return `<div class="stack gap-8"><span class="t-ui tgl__t">${esc(S('app.settings.liq.tg', 'Telegram'))}<span class="tgl__b">${hb('holder')}</span></span><span class="t-small">${esc(st)}</span></div>${act}`;
+  }
+  function liqSecHtml() {
+    if (!LQ_ED) { const l = lqLevels(); LQ_ED = { v: [l[0] != null ? String(+l[0]) : '', l[1] != null ? String(+l[1]) : ''], tg: !(LQ && LQ.tg === false), _touched: false }; }
+    const f = (i, id, fb) => `<div class="grp" data-prox-group><label class="glabel" for="lq-${i}" data-prox="label">${esc(S(id, fb))}</label>
+      <span class="field" data-prox="control"><input class="num" type="text" inputmode="decimal" autocomplete="off" id="lq-${i}" data-lq="${i}" value="${esc(LQ_ED.v[i])}" aria-describedby="lqh lqe-${i}"><span class="unit">%</span></span>
+      <span class="hint hint--err" id="lqe-${i}" data-prox="hint" hidden></span></div>`;
+    return `<h2 class="t-h3">${esc(S('app.settings.liq.title', 'Liquidation alerts'))}</h2><p class="t-body c-2">${esc(S('app.settings.liq.body', 'A ping each time one of your legs gets this close to its liquidation price.'))}</p>
+      <div class="erow">${f(0, 'app.settings.liq.first', 'First alert')}${f(1, 'app.settings.liq.second', 'Second alert')}</div>
+      <p class="hint" id="lqh">${esc(S('app.settings.liq.help', 'From 1 to 50%. Leave the second field empty for one alert.'))}</p>
+      <ul class="rsn"><li><span class="lidot t-small">${dot('')}</span><span class="t-small">${esc(S('app.settings.liq.page', 'On this page: a banner and a short note.'))}</span></li></ul>
+      <div class="tgl-row" id="lqNr">${liqNotifRow()}</div>
+      <div class="tgl-row" id="lqTr">${liqTgRow()}</div>
+      <div class="acts"><button class="btn btn--primary" type="button" data-btn="primary" data-lqsave>${esc(S('app.settings.liq.save', 'Save alerts'))}</button></div><p class="t-small" id="lqMsg" role="status" hidden></p>`;
+  }
+  function liqSec() { const el = $('#setLiq'); if (!el) return; el.innerHTML = liqSecHtml(); bindLiq(); }
+  // the two channel rows are redrawn whole (their buttons are new elements each time, so nothing is bound twice)
+  function liqRows() {
+    const nr = $('#lqNr'), tr = $('#lqTr'); if (!nr || !tr) return;
+    nr.innerHTML = liqNotifRow(); tr.innerHTML = liqTgRow();
+    const nb = $('[data-lqn]', nr); if (nb) nb.addEventListener('click', async () => {
+      if (nb.dataset.lqn === 'off') store.set('hd.liq.notify', false);
+      else { let p = Notification.permission; if (p === 'default') { try { p = await Notification.requestPermission(); } catch { p = Notification.permission; } } store.set('hd.liq.notify', p === 'granted'); }
+      liqRows();
+    });
+    const tb = $('[data-lqtg]', tr); if (tb) tb.addEventListener('click', () => { LQ_ED._touched = true; LQ_ED.tg = !LQ_ED.tg; liqRows(); const t2 = $('#lqTr [data-lqtg]'); if (t2) t2.focus(); });
+  }
+  const lqBad = (t) => { const n = parseNum(t); return !(isFinite(n) && n >= LQ_MIN && n <= LQ_MAX); };
+  function lqMsg(t, err, ok) { const m = $('#lqMsg'); if (!m) return; m.textContent = t; m.hidden = !t; m.className = 't-small' + (err ? ' c-dn' : ok ? ' c-up' : ''); m.setAttribute('role', err ? 'alert' : 'status'); }
+  function bindLiq() {
+    const el = $('#setLiq'); if (!el) return;
+    $$('input[data-lq]', el).forEach((i) => i.addEventListener('input', () => {
+      LQ_ED._touched = true; const k = +i.dataset.lq; LQ_ED.v[k] = i.value;
+      const bad = i.value.trim() === '' ? k === 0 : lqBad(i.value);
+      i.closest('.field').classList.toggle('field--err', bad); if (bad) i.setAttribute('aria-invalid', 'true'); else i.removeAttribute('aria-invalid');
+      const e = $('#lqe-' + k); if (e) { e.textContent = bad ? S('app.settings.liq.invalid', 'Enter a number from 1 to 50.') : ''; e.hidden = !bad; }
+      if ($('#lqMsg') && !$('#lqMsg').hidden) lqMsg('');
+    }));
+    liqRows();
+    const sv = $('[data-lqsave]', el); if (sv) sv.addEventListener('click', async () => {
+      const a = (LQ_ED.v[0] || '').trim(), b = (LQ_ED.v[1] || '').trim();
+      // an error is said once, under its field (never again under Save)
+      const mark = (k, t) => { const i = $('#lq-' + k), e = $('#lqe-' + k); if (!i) return; i.closest('.field').classList.toggle('field--err', !!t); if (t) i.setAttribute('aria-invalid', 'true'); else i.removeAttribute('aria-invalid'); if (e) { e.textContent = t || ''; e.hidden = !t; } };
+      const bad0 = !a || lqBad(a), bad1 = !!b && lqBad(b), inv = S('app.settings.liq.invalid', 'Enter a number from 1 to 50.');
+      lqMsg(''); mark(0, bad0 ? inv : ''); mark(1, bad1 ? inv : '');
+      if (bad0 || bad1) { const f = $('#lq-' + (bad0 ? 0 : 1)); if (f) f.focus(); return; }
+      const lv = [parseNum(a), ...(b ? [parseNum(b)] : [])];
+      if (lv.length === 2 && Math.abs(lv[0] - lv[1]) < LQ_STEP) { mark(1, S('app.settings.liq.invalid_gap', 'Set the two alerts at least 0.5% apart.')); const f = $('#lq-1'); if (f) f.focus(); return; }
+      sv.disabled = true;
+      try {
+        const r = await W.call('/api/me/liq', { method: 'PUT', body: { levels: lv, tg: !!LQ_ED.tg } });
+        LQ = { ...(LQ || {}), ...r }; LQ_ED = null; liqSec();
+        lqMsg(S('app.settings.liq.saved', 'Saved · alerts at {levels}', { levels: lqLevels().map((x) => x + '%').join(', ') }), false, true);
+        const s3 = $('#setLiq [data-lqsave]'); if (s3) s3.focus({ preventScroll: true });
+        liqCheck(); if (view === 'positions') fillPositions();
+      } catch (e) { lqMsg(e && e.status === 422 ? S('app.settings.liq.invalid', 'Enter a number from 1 to 50.') : errText(e), true); } finally { const s2 = $('#setLiq [data-lqsave]'); if (s2) s2.disabled = false; }
+    });
+  }
+
   // ---- toasts: fixed stack (bottom-right; above the tab bar on phones) — never moves the page ------------------------------------------
   function toast(t, m) {
     const box = $('#toasts'); if (!box || !t) return;
     const el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status');
     el.innerHTML = `${m ? coin(m) : dot('acc')}<span class="t-small c-1">${esc(t)}</span>`;
-    box.appendChild(el); while (box.children.length > 3) box.firstElementChild.remove();
-    requestAnimationFrame(() => el.classList.add('on'));
+    const lq = $('[data-liq]', box); if (lq) box.insertBefore(el, lq); else box.appendChild(el);
+    let old; while (box.querySelectorAll('.toast:not([data-liq])').length > 3 && (old = box.querySelector('.toast:not([data-liq])'))) old.remove();
+    toastRoom(); requestAnimationFrame(() => el.classList.add('on'));
     setTimeout(() => { el.classList.remove('on'); setTimeout(() => el.remove(), 400); }, 6000);
   }
   window.PXA.toast = toast;

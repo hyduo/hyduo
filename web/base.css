@@ -264,7 +264,7 @@ a.mkt{min-height:44px}
 .stl--row > span{white-space:nowrap}
 .stl--row{padding:0 4px;flex:none}
 .stl--dn{color:var(--dn);box-shadow:inset 0 0 0 1px var(--dn)}
-.dex{display:inline-flex;align-items:center;padding:0 4px;border-radius:2px;box-shadow:inset 0 0 0 1px var(--line-2);
+.dex{display:inline-flex;align-items:center;padding:0 4px;border-radius:2px;box-shadow:inset 0 0 0 1px var(--line-2);white-space:nowrap;
   font-family:var(--mono);font-weight:500;font-size:var(--fs-label);line-height:1.3;letter-spacing:.08em;text-transform:uppercase;color:var(--t-2)}
 
 /* steady: 24 ticks, one per settled hour */

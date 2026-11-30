@@ -11,7 +11,7 @@
   PX.chrome('pair');
   const PATH = '/api/pair/' + encodeURIComponent(key);
   PX.prefetch(PATH); PX.prefetch('/api/state');
-  PX.boot().then(() => { skel(); PX.countdown('.cd'); poll(load, 30e3); PX.fresh('/api/state').then((s) => { ST = s; similar(); }).catch(() => { STF = true; similar(); }); });
+  PX.boot().then(() => { skel(); PX.countdown('.cd'); poll(load, 30e3); PX.fresh('/api/state').then((s) => { ST = s; similar(); const p = D && (D.pair || D.last); if (p) head(p); }).catch(() => { STF = true; similar(); }); });
   // the head's status line ticks («Live · read 7 s ago»); the delayed (Free view) and stale lines do not change by the second
   setInterval(() => { const p = D && D.pair; if (p && !STALE && !p.delayed && !document.hidden) note(p); }, 1000);
   addEventListener('px:strings', () => { if (D) load(); similar(); });
@@ -86,7 +86,7 @@
     // the class and (on a HIP-3 book) the deployer with its tip; max leverage lives in the stats table and the ticket
     // on the underlying market's weekend a «Market closed» chip joins the class chip; its tip says what that means (the perp still trades)
     const cl = closed(p);
-    put($('#phdTags'), `<span class="tier">${esc(PX.CLSN(p.cls))}</span>${PX.dex(p)}${PX.settleChip(p)}${cl ? `<span class="tier tier--cl" data-tip="${esc(cl)}" role="img" aria-label="${esc(S('pair.closed.tag', 'Weekend') + '. ' + cl)}">${esc(S('pair.closed.tag', 'Weekend'))}</span>` : ''}`);
+    put($('#phdTags'), `<span class="tier">${esc(PX.CLSN(p.cls))}</span>${PX.dex(p, ST && ST.pairs)}${PX.settleChip(p)}${cl ? `<span class="tier tier--cl" data-tip="${esc(cl)}" role="img" aria-label="${esc(S('pair.closed.tag', 'Weekend') + '. ' + cl)}">${esc(S('pair.closed.tag', 'Weekend'))}</span>` : ''}`);
     note(p);
   }
   // the head's status line: what the numbers on this page are. Free view = the delay of THIS market (30 min stocks / commodities /

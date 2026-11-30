@@ -205,16 +205,23 @@ def lt_positions(addr: str) -> list[dict]:
         raise
     out = []
     for sub in d.get("sub_accounts") or []:
-        acc = (_lt_get(f"/account?by=index&value={int(sub['index'])}").get("accounts") or [{}])[0]
-        for p in acc.get("positions") or []:
-            q = _f(p.get("position")) or 0.0
-            if not q:
-                continue
-            out.append({"name": p.get("symbol"), "account": int(sub["index"]), "side": "short" if (_f(p.get("sign")) or 1) < 0 else "long",
-                        "size": abs(q), "entry": _f(p.get("avg_entry_price")), "value": _f(p.get("position_value")),
-                        "upnl": _f(p.get("unrealized_pnl")), "liq": _f(p.get("liquidation_price")),
-                        # total_funding_paid_out: by its name > 0 = paid by the account (assumption, not confirmed by Lighter's docs) -> received = −paid
-                        "funding_usd": -paid if (paid := _f(p.get("total_funding_paid_out"))) is not None else None})
+        out += lt_account(int(sub["index"]))
+    return out
+
+
+def lt_account(index: int) -> list[dict]:
+    """The open positions of one Lighter sub-account (one call). liq.py reads a known sub-account with it directly."""
+    out = []
+    acc = (_lt_get(f"/account?by=index&value={int(index)}").get("accounts") or [{}])[0]
+    for p in acc.get("positions") or []:
+        q = _f(p.get("position")) or 0.0
+        if not q:
+            continue
+        out.append({"name": p.get("symbol"), "account": int(index), "side": "short" if (_f(p.get("sign")) or 1) < 0 else "long",
+                    "size": abs(q), "entry": _f(p.get("avg_entry_price")), "value": _f(p.get("position_value")),
+                    "upnl": _f(p.get("unrealized_pnl")), "liq": _f(p.get("liquidation_price")),
+                    # total_funding_paid_out: by its name > 0 = paid by the account (assumption, not confirmed by Lighter's docs) -> received = −paid
+                    "funding_usd": -paid if (paid := _f(p.get("total_funding_paid_out"))) is not None else None})
     return out
 
 
@@ -225,8 +232,8 @@ def of(addr: str, pairs: list[dict], ip: str | None = None, priority: bool = Fal
         hit = _cache.get(addr)
     if hit and time.time() - hit[0] < (ERR_CACHE_S if hit[1].get("errors") else CACHE_S):   # an incomplete read is not kept 60 s (S13)
         return hit[1]
-    # every allowlisted dex, not only the ones in today's pairs: with no pairs (an exchange out > 3 min) HIP-3 legs were not asked (S13)
-    dexes = sorted({p["hl"]["name"].split(":")[0] if ":" in p["hl"]["name"] else "" for p in pairs} | {""} | V.hl_dex_allow())
+    # every dex that passed the HIP-3 check, not only the ones in today's pairs: with no pairs (an exchange out > 3 min) HIP-3 legs were not asked (S13)
+    dexes = sorted({p["hl"]["name"].split(":")[0] if ":" in p["hl"]["name"] else "" for p in pairs} | {""} | V.HL_LIVE)
     _charge(addr, ip, len(dexes), 2, priority)                 # all or nothing, before any call; Lighter: accountsByL1Address + usually one account
     errs = []
     try:
@@ -266,6 +273,12 @@ def of(addr: str, pairs: list[dict], ip: str | None = None, priority: bool = Fal
         while len(_cache) > CACHE_MAX:
             _cache.popitem(last=False)
     return doc
+
+
+def cached(addr: str) -> tuple[float, dict] | None:
+    """(read time, doc) of this wallet's last positions read, from the cache only (never the network), or None."""
+    with _cache_lock:
+        return _cache.get(addr)
 
 
 def hedged(addr: str, key: str, max_age_s: float = 86400) -> bool | None:

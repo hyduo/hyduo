@@ -371,7 +371,7 @@ check("B1 watch.step: one account raising never stops the others (fire + flip en
       r_s == "ok" and got == 1 and ended and ended["end_reason"] == "flipped" and watch.STATS["account_errors"] - err0 == 2 + E.END_CYCLES,
       f"{r_s}, fired {got}, end {ended['end_reason'] if ended else None}, errors {watch.STATS['account_errors'] - err0}")
 
-# ---- S3 HIP-3 dex allowlist ---------------------------------------------------------------------------------------------------------
+# ---- S3 HIP-3 dexes: every dex in perpDexs is a candidate (u2-hip3: the check in tools/test_hip3.py), FT_HL_DEXES an override -------
 real_post = V.hl_post
 V.hl_post = lambda body, through_block=False: [None, {"name": "xyz", "fullName": "XYZ"}, {"name": "evil", "fullName": "Evil"},
                                                {"name": "io", "fullName": "IO"}, {"name": "para", "fullName": "Para"}]
@@ -379,13 +379,16 @@ os.environ.pop("FT_HL_DEXES", None)
 d_def = V.hl_dexes()
 os.environ["FT_HL_DEXES"] = "xyz,evil"
 d_env = V.hl_dexes()
-os.environ["FT_HL_DEXES"] = ""
+os.environ["FT_HL_DEXES"] = "-evil"
+d_deny = V.hl_dexes()
+os.environ["FT_HL_DEXES"] = "none"
 d_none = V.hl_dexes()
 os.environ.pop("FT_HL_DEXES")
 V.hl_post = real_post
-check("S3 default allowlist = xyz, io, para (+ main); an unknown dex is ignored and logged once",
-      set(d_def) == {"", "xyz", "io", "para"} and "evil" in V._dex_skipped, sorted(d_def))
-check("S3 FT_HL_DEXES adds a checked dex; empty = main dex only", set(d_env) == {"", "xyz", "evil"} and set(d_none) == {""}, f"{sorted(d_env)} / {sorted(d_none)}")
+check("S3 default = every dex in perpDexs (+ main), each read only after the check", set(d_def) == {"", "xyz", "evil", "io", "para"}, sorted(d_def))
+check("S3 FT_HL_DEXES list = only these, -name = all but these, none = main dex only",
+      set(d_env) == {"", "xyz", "evil"} and set(d_deny) == {"", "xyz", "io", "para"} and "evil" in V._dex_skipped and set(d_none) == {""},
+      f"{sorted(d_env)} / {sorted(d_deny)} / {sorted(d_none)}")
 
 # ---- S2 positions: fair share per wallet and per IP ------------------------------------------------------------------------------------
 real_hl, real_lt = POS.hl_positions, POS.lt_positions
@@ -568,9 +571,9 @@ S.ENG.cycles = 5
 st, hh, bx = http("GET", "/pair/xyz_NVDA--NVDA")
 hx = head_of(bx)
 hi = head_of(http("GET", "/pair/io_NVDA--NVDA")[2])
-nm = (STR.get("labels.short.nvda") or "NVDA") + " (xyz)"
+nm = (STR.get("labels.short.nvda") or "NVDA") + " · listing 2"          # u2: no deployer names; io:NVDA is listing 1 (no suffix)
 want = STR["meta.pair.title"].replace("{label}", nm)
-check("SEO pair title from meta.pair.title with the dex: «" + want + "»", st == 200 and hx["title"] == want and hx["og:title"] == want, hx["title"])
+check("SEO pair title from meta.pair.title, a twin told apart without a deployer name: «" + want + "»", st == 200 and hx["title"] == want and hx["og:title"] == want, hx["title"])
 check("SEO pair description from meta.pair.description, unique per dex", hx["description"] == STR["meta.pair.description"].replace("{label}", nm)
       and hx["description"] != hi["description"] and hx["title"] != hi["title"], hi["title"])
 check("SEO pair h1 + sub rendered by the server (no API needed)", f"<h1>{nm}</h1>" in bx and STR["pair.sub"].replace("{label}", nm) in bx, nm)
@@ -968,14 +971,14 @@ g5 = [m for m in SENT if m["chat_id"] == 5555 and "alert ended" in m["text"]]
 check("data M5 personal «market gone» sends «ended» to Telegram (was: closed silently)", r5["end_reason"] == "market gone" and len(g5) == 1,
       f"{r5['end_reason']}, tg {len(g5)}")
 
-# ---- S13 positions ask every allowlisted dex; one dex failing loses only its legs and says so ---------------------------------------
+# ---- S13 positions ask every live HIP-3 dex; one dex failing loses only its legs and says so ---------------------------------------
 asked = []
 _rp, _rl = POS._hl_post, POS._lt_get
 POS._hl_post = lambda body: (asked.append(body.get("dex", "")), {"assetPositions": []})[1]
 POS._lt_get = lambda path: {"sub_accounts": []}
 POS._cache.clear(); pos_reset()
 POS.of("0x" + "c1" * 20, [])
-check("data S13 POS.of with no pairs asks main + every allowlisted dex (was: main only)", sorted(asked) == sorted({""} | V.hl_dex_allow()), asked)
+check("data S13 POS.of with no pairs asks main + every live HIP-3 dex (was: main only)", sorted(asked) == sorted({""} | V.HL_LIVE), asked)
 
 
 def _pos_post(body):

@@ -182,9 +182,17 @@
     return `<span class="${cls}" data-ticker-icon><span class="ini" aria-hidden="true" data-ini="${esc(ini)}"></span></span>`;
   }
   const tokenIcon = (size = 'row') => coin({ sym: 'HYDUO' }, size);
-  const dexOf = (m) => DEX[m.hl_venue || (m.hl && m.hl.venue)] || null;
-  const dex = (m) => { const d = dexOf(m); if (!d) return ''; const t = S('tip.dex', 'Listed on Hyperliquid by {dex}.', { dex: m.hl_venue || (m.hl && m.hl.venue) || d }).replace(/HIP-(\d)/g, 'HIP\u2011$1');
-    return `<span class="dex" data-tip="${esc(t)}" role="img" aria-label="${esc(d + ' (' + t + ')')}">${d}</span>`; };
+  // the deployer's short name as perpDexs publishes it (the «xyz» of «xyz:NVDA», any HIP-3 dex); the tip carries its full name (hl.venue).
+  // Rows without the market name read it from the pair key («xyz_NVDA--NVDA»), then from the full name (DEX).
+  const dexOf = (m) => { const n = String((m && ((m.hl && m.hl.name) || m.hl_name)) || ''), i = n.indexOf(':');
+    const d = i > 0 ? n.slice(0, i) : n ? '' : ((/^([a-z0-9]{1,16})_[A-Za-z0-9]+--/.exec(String((m && m.key) || '')) || [])[1] || '');
+    return /^[a-z0-9]{1,16}$/.test(d) ? d : (m && DEX[m.hl_venue || (m.hl && m.hl.venue)]) || null; };
+  // a HIP-3 dex chip shows only where it tells two markets with the same name apart (pairs given, else the list bk last saw)
+  const dex = (m, pairs) => { const d = dexOf(m); if (!d) return '';
+    const ps = pairs || DUPS.src; if (!ps || !dupSet(ps).has(labelText(m))) return '';
+    const t = S('tip.dex', 'Hyperliquid lists this market more than once. This label tells the two apart.', { dex: m.hl_venue || (m.hl && m.hl.venue) || d }).replace(/HIP-(\d)/g, 'HIP\u2011$1');
+    // a chip shows at most 5 characters (perpDexs names today are 2–4); a longer one is cut to 4 + «…», whole in the tip and label
+    return `<span class="dex" data-tip="${esc(t)}" role="img" aria-label="${esc(d + ' (' + t + ')')}">${esc(d.length > 5 ? d.slice(0, 4) + '\u2026' : d)}</span>`; };
   const VN = { hl: 'Hyperliquid', lt: 'Lighter' };
   const VSRC = { hl: '/img/hyperliquid.svg', lt: '/img/lighter.svg' };
   // the exchange's official white mark; named = its name is printed right after it (then the mark is decoration)

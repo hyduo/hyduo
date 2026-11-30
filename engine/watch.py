@@ -137,7 +137,8 @@ def _fmt_usd(x: float) -> str:
 
 
 def _venue(p: dict, side: str) -> str:
-    return "Lighter" if side == "lt" else ("Hyperliquid" if p["hl"]["venue"] == "Hyperliquid" else "Hyperliquid · " + p["hl"]["venue"])
+    """The bot names only the two exchanges, never a HIP-3 deployer."""
+    return "Lighter" if side == "lt" else "Hyperliquid"
 
 
 def _link(pid: str, key: str) -> str:

@@ -39,6 +39,7 @@ import html as _html  # noqa: E402
 import ai as AI  # noqa: E402
 import auth  # noqa: E402
 import engine as E  # noqa: E402
+import liq as LIQ  # noqa: E402
 import positions as POS  # noqa: E402
 import presets as PR  # noqa: E402
 import settle as SETTLE  # noqa: E402
@@ -65,9 +66,15 @@ async def lifespan(_app):
     ENG.start()
     watch.start_tiers()
     tg.start(lambda a: (PR.main_of(a) or {}).get("name"), watch.tier, watch.value_usd)
+    LIQ.start(_live_pairs)                                     # u2-liq Telegram: polls only linked Holder+ wallets with a known leg
     threading.Thread(target=_watch, name="cache", daemon=True).start()
     threading.Thread(target=_warm, name="gzip-warm", daemon=True).start()
     yield
+
+
+def _live_pairs() -> list[dict]:
+    with ENG.lock:
+        return list(ENG.pairs)
 
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
@@ -837,6 +844,25 @@ def api_me_positions(request: Request):
         return JSONResponse({"error": "busy", "retry_after": e.retry_after}, status_code=429, headers={**NOSTORE, "retry-after": str(e.retry_after)})
 
 
+@app.get("/api/me/liq")
+def api_me_liq(request: Request):
+    """u2-liq: the account's liquidation alert levels, and whether Telegram gets them (a linked chat and the bot's tier rule)."""
+    addr = _me(request)
+    st = tg.status(addr)
+    return JSONResponse({**LIQ.prefs(addr), "defaults": LIQ.default(), "bounds": {"min": LIQ.LEVEL_MIN, "max": LIQ.LEVEL_MAX, "n": LIQ.LEVELS_MAX,
+                         "step": LIQ.MIN_STEP}, "tg_ok": bool(st["enabled"] and st["linked"] and not st["paused"] and watch.tier(addr) != "free")},
+                        headers=NOSTORE)
+
+
+@app.put("/api/me/liq")
+async def api_me_liq_put(request: Request):
+    addr = _me(request)
+    try:
+        return JSONResponse(LIQ.save(addr, await _body(request)), headers=NOSTORE)
+    except PR.Invalid as e:
+        return _invalid(e)
+
+
 @app.get("/api/me/telegram")
 def api_tg_status(request: Request):
     return JSONResponse(tg.status(_me(request)), headers=NOSTORE)
@@ -871,7 +897,8 @@ def healthz():
     v["hl"]["down_dexes"] = lv["venues"]["hl"]["down_dexes"]
     doc = {"ok": ENG.cycles > 0 and not stuck, "cycles": ENG.cycles, "age_s": int(age), "stale": not all(x["live"] for x in v.values()), "venues": v,
            "data_ok": lv["data_ok"],
-           "tg_queue": tg.queue_size(), "tg_dropped": tg.STATS["dropped"]}
+           "tg_queue": tg.queue_size(), "tg_dropped": tg.STATS["dropped"],
+           "liq": {k: LIQ.STATS[k] for k in ("wallets", "reads", "hl_calls", "lt_calls", "busy", "sent")}}
     return JSONResponse(doc, status_code=503 if stuck else 200, headers=NOSTORE)
 
 
@@ -1213,13 +1240,23 @@ def _meta(page: str, **kw) -> dict:
     return {"title": t, "description": d, "og_title": t, "og_description": d, "alt": _s(f"meta.{page}.og_image_alt", fa or t, **kw)}
 
 
+def _listing(label: str, hl_name: str) -> int:
+    """1-based place of this Hyperliquid book among the live and last-known pairs with the same label (main dex first, then the dex
+    names in order): 1 for a market listed once."""
+    with ENG.lock:
+        ps = list(ENG.by_key.values()) + [x for k, x in ENG.last_known.items() if k not in ENG.by_key]
+    same = sorted({p["hl"]["name"] for p in ps if p.get("label") == label} | {hl_name}, key=lambda n: (":" in n, n))
+    return same.index(hl_name) + 1
+
+
 def _pair_label(sym: str, label: str, hl_name: str) -> str:
-    """The pair's name for titles and the h1: the short label (strings labels.short.<sym>, as the page shows it) + «(dex)» on a HIP-3
-    market, so xyz:NVDA and io:NVDA get different titles (C8)."""
+    """The pair's name for titles and the h1: the short label (strings labels.short.<sym>, as the page shows it). The site names only
+    Hyperliquid and Lighter, never a HIP-3 deployer: a market listed once has no suffix; a same-label twin gets «· listing N» by a stable
+    order (main dex first, then the dex names alphabetically; the first one has no suffix), so the two still get different titles (C8)."""
     short = _strings().get("labels.short." + (sym or "").lower())
     name = short.strip() if isinstance(short, str) and short.strip() else (label or sym)
-    dex = hl_name.split(":")[0] if ":" in (hl_name or "") else ""
-    return f"{name} ({dex})" if dex else name
+    n = _listing(label, hl_name or "")
+    return _s("pair.listing", "{label} · listing {n}", missing=False, label=name, n=n) if n > 1 else name
 
 
 def _ld_home(base: str) -> str:
