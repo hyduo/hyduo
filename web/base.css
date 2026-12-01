@@ -608,7 +608,7 @@ a:hover > .ar--back{transform:translateX(-4px)}
 .tbl th .sr{white-space:normal;left:0;top:0}
 .pager > .t-small{min-width:176px;text-align:center}
 /* under 360 (320 = reflow at 400 %) the 176 px label does not fit beside its two 48 px buttons: it takes the room that is left and wraps
-   (WCAG 1.4.10); 360 and up keep the fixed label, so paging never moves the buttons */
+   (WCAG 1.4.10, audit prod-r2 a11y-perf #2); 360 and up keep the fixed label, so paging never moves the buttons */
 @media (max-width:359px){.pager{max-width:100%;gap:8px}.pager > .t-small{min-width:0;flex:1 1 auto}}
 .sw{font-family:var(--sans);font-weight:400;font-size:var(--fs-small);line-height:1.45;letter-spacing:0}
 
